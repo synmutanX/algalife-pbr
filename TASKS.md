@@ -4,7 +4,7 @@ Rules: do the FIRST unchecked task only. When finished, put an x inside its empt
 If it truly cannot be done, put a ~ inside the box instead and explain in NIGHT_LOG.md.
 Each task lists "Done when" — all of it must be true before you tick it.
 
-- [ ] **Task 1 — Project skeleton.**
+- [x] **Task 1 — Project skeleton.**
   Create `pyproject.toml`, package `pbr/` (with `__init__.py`, `__main__.py`), `tests/`,
   `docs/`, `hardware/`, `firmware/`, `.gitignore` (add `.venv/`, `*.db`, `logs/`, `__pycache__/`),
   `NIGHT_LOG.md` (with headings "Log" and "Decisions for Sofyan"). Create `.venv` and install.

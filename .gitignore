@@ -1,0 +1,17 @@
+# virtual environment
+.venv/
+
+# Python bytecode and build artefacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# test and lint caches
+.pytest_cache/
+.ruff_cache/
+
+# local data and logs
+*.db
+logs/
