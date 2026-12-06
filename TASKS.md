@@ -10,7 +10,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   `NIGHT_LOG.md` (with headings "Log" and "Decisions for Sofyan"). Create `.venv` and install.
   Done when: `python -m pytest -q` runs (a trivial test passes) and `python -m pbr --help` works.
 
-- [ ] **Task 2 — Correct optical density.**
+- [x] **Task 2 — Correct optical density.**
   `pbr/od.py`: Beer–Lambert OD from blank and sample intensity, input validation,
   linear-range flag, and blank-averaging helper. Add a short note in `docs/` explaining
   why the v0 formula in `OD/` was wrong.
