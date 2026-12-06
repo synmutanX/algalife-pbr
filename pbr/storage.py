@@ -16,6 +16,7 @@ import json
 import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import IO, TypeAlias
@@ -64,6 +65,17 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 
 _SELECT = f"SELECT {', '.join(FIELDS)} FROM readings"
 
+_DEVICES = """
+SELECT device_id,
+       COUNT(*) AS readings,
+       MIN(timestamp) AS first_timestamp,
+       MAX(timestamp) AS last_timestamp,
+       GROUP_CONCAT(DISTINCT quantity) AS quantities
+FROM readings
+GROUP BY device_id
+ORDER BY device_id
+"""
+
 
 @contextmanager
 def _text_writer(destination: TextTarget) -> Iterator[IO[str]]:
@@ -96,6 +108,17 @@ def _csv_row(record: ReadingRecord) -> dict[str, object]:
     row = record.model_dump(mode="json")
     row["calibration_id"] = row["calibration_id"] or ""
     return row
+
+
+@dataclass(frozen=True)
+class DeviceSummary:
+    """Aggregate of one device's readings."""
+
+    device_id: str
+    readings: int
+    first_timestamp: datetime
+    last_timestamp: datetime
+    quantities: tuple[str, ...]
 
 
 class ReadingStore:
@@ -187,6 +210,20 @@ class ReadingStore:
         rows = self._connection.execute(sql, params).fetchall()
         return [_record(row) for row in rows]
 
+    def devices(self) -> list[DeviceSummary]:
+        """Return one summary per device, ordered by ``device_id``."""
+        rows = self._connection.execute(_DEVICES).fetchall()
+        return [
+            DeviceSummary(
+                device_id=str(row["device_id"]),
+                readings=int(row["readings"]),
+                first_timestamp=parse_timestamp(row["first_timestamp"]),
+                last_timestamp=parse_timestamp(row["last_timestamp"]),
+                quantities=tuple(sorted(str(row["quantities"]).split(","))),
+            )
+            for row in rows
+        ]
+
     def export_json(self, destination: TextTarget) -> int:
         """Write all readings as a JSON array; return the number written."""
         records = self.query()
@@ -245,4 +282,4 @@ class ReadingStore:
         return self.insert_many(records)
 
 
-__all__ = ["FIELDS", "ReadingStore"]
+__all__ = ["FIELDS", "DeviceSummary", "ReadingStore"]

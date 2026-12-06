@@ -89,8 +89,41 @@
   only `calibration_id` as nullable); tests use `sim-0.1.0`. JSON export is a bare
   array and CSV import requires all eight columns but ignores extras.
 
+### Task 6 — Ingestion API
+
+- Added `pbr/api.py`: `create_app(db_path)` builds the FastAPI app. Routes: `GET /health`
+  (`{"status": "ok", "version": ...}`), `POST /readings` (one record or an array,
+  atomic via `insert_many`, 201 `{"inserted": N}`, any invalid record rejects the whole
+  request with 422), `GET /readings` (device, quantity, inclusive start/end, limit >= 0;
+  malformed timestamps are 422), `GET /devices` (per-device count, first/last timestamp,
+  sorted quantities), `GET /export.csv` (`text/csv`, attachment filename
+  `pbr-readings.csv`). One `ReadingStore` per request through a dependency, so SQLite
+  connections are never shared; no database is opened at import.
+- Added `DeviceSummary` and `ReadingStore.devices()` in `pbr/storage.py`, one
+  `GROUP BY device_id` query instead of loading every row in Python.
+- Added `simulate` and `serve` subcommands in `pbr/__main__.py`. `simulate` builds
+  `ReadingRecord`s from `pbr.sensors.simulated` (always `source="simulated"`,
+  `calibration_id=None`), with `--device`, `--days`, `--preset`, `--seed`, `--start`,
+  `--firmware-version`, and exactly one of `--db PATH` or `--post [URL]`; posting uses
+  stdlib `urllib` and one JSON array. `serve` runs `uvicorn.run(create_app(db), ...)`.
+- Added `tests/test_api.py` (15 tests), `tests/test_cli.py` (8 tests), and three
+  `devices()` tests in `tests/test_storage.py`.
+- Checks: `.venv/bin/python -m pytest -q` → 163 passed; `.venv/bin/ruff check pbr tests` →
+  clean. End-to-end: started `python -m pbr serve` on a free port, ran
+  `python -m pbr simulate --device demo-01 --days 7 --post`, which reported 676 inserted;
+  `GET /health`, `GET /devices`, filtered `GET /readings`, `GET /export.csv` (676 rows),
+  and a missing-`source` POST answered 422; `simulate --db` stored 100 rows for one day.
+- Uncertain: `--post` sends one batch in a single request, so a large multi-week run is one
+  big JSON body (676 records for 7 days). Task 8's dashboard and Task 7's CO2 estimate can
+  read the same SQLite file. No authentication: the API is for a local or trusted LAN only.
+
 ## Decisions for Sofyan
 
+- Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
+  before writing, so one bad record means nothing is stored. Say if you would rather skip
+  bad records and report them.
+- Task 6: the API has no auth, TLS, or rate limiting; it is meant for `127.0.0.1` or a
+  trusted LAN. `serve` binds `127.0.0.1` by default.
 - Task 3: the OD750-to-biomass factor (2.5 OD units per g/L) in both presets is a
   placeholder. Task 7's calibration should replace it when it exists.
 - Task 3: the 7-day Spirulina demo does not reach the plateau (about day 18). Say if

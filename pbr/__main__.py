@@ -3,22 +3,226 @@
 from __future__ import annotations
 
 import argparse
+import json
+import sqlite3
 import sys
+import urllib.error
+import urllib.request
+from datetime import datetime
+
+import uvicorn
 
 from . import __version__
+from .model import DEFAULT_START, PRESETS, growth
+from .schema import ReadingRecord, parse_timestamp
+from .sensors import simulated_sensors
+from .storage import ReadingStore
+
+DEFAULT_POST_URL = "http://127.0.0.1:8000"
+
+
+def _timestamp(value: str) -> datetime:
+    """Parse an ISO 8601 command-line timestamp into an aware UTC datetime."""
+    try:
+        return parse_timestamp(value)
+    except (TypeError, ValueError) as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the top-level argument parser.
-
-    Later tasks add subcommands here (simulate, serve, report, forecast).
-    """
+    """Build the top-level argument parser and its subcommands."""
     parser = argparse.ArgumentParser(
         prog="pbr",
         description="AlgaLife PBR tools: simulations, sensor readings, and reports.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+
+    subparsers = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+
+    simulate_parser = subparsers.add_parser(
+        "simulate",
+        help="simulate sensor readings from the growth model",
+        description=(
+            "Generate simulated sensor readings for one reactor. "
+            "Every record is marked source=\"simulated\"."
+        ),
+    )
+    simulate_parser.add_argument(
+        "--device",
+        default="sim-01",
+        help="device id recorded with every reading (default: %(default)s)",
+    )
+    simulate_parser.add_argument(
+        "--days",
+        type=float,
+        default=7.0,
+        help="duration to simulate, in days (default: %(default)s)",
+    )
+    simulate_parser.add_argument(
+        "--preset",
+        choices=sorted(PRESETS),
+        default="spirulina",
+        help="growth preset to simulate (default: %(default)s)",
+    )
+    simulate_parser.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="random seed for reproducible sensor noise (default: %(default)s)",
+    )
+    simulate_parser.add_argument(
+        "--start",
+        type=_timestamp,
+        default=DEFAULT_START,
+        metavar="TIMESTAMP",
+        help="ISO 8601 start timestamp (default: %(default)s)",
+    )
+    destination = simulate_parser.add_mutually_exclusive_group()
+    destination.add_argument(
+        "--db",
+        metavar="PATH",
+        help="store the readings in this SQLite database",
+    )
+    destination.add_argument(
+        "--post",
+        nargs="?",
+        const=DEFAULT_POST_URL,
+        metavar="URL",
+        help=(
+            "POST the readings to URL/readings as one JSON array "
+            f"(default URL: {DEFAULT_POST_URL})"
+        ),
+    )
+    simulate_parser.add_argument(
+        "--firmware-version",
+        default=f"sim-{__version__}",
+        help="firmware/simulator version recorded with every reading (default: %(default)s)",
+    )
+    simulate_parser.set_defaults(handler=_simulate)
+
+    serve_parser = subparsers.add_parser(
+        "serve",
+        help="serve the ingestion API",
+        description="Run the FastAPI ingestion API with uvicorn.",
+    )
+    serve_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="interface to bind (default: %(default)s)",
+    )
+    serve_parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="TCP port to listen on (default: %(default)s)",
+    )
+    serve_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="SQLite database used by the API (default: %(default)s)",
+    )
+    serve_parser.set_defaults(handler=_serve)
+
     return parser
+
+
+def _simulate(args: argparse.Namespace) -> int:
+    """Run one simulation and store, post, or summarize its readings."""
+    try:
+        simulation = growth.simulate(
+            PRESETS[args.preset],
+            days=args.days,
+            seed=args.seed,
+            start=args.start,
+        )
+        records = [
+            ReadingRecord(
+                timestamp=reading.timestamp,
+                device_id=args.device,
+                quantity=reading.quantity,
+                value=reading.value,
+                unit=reading.unit,
+                source=reading.source,
+                calibration_id=None,
+                firmware_version=args.firmware_version,
+            )
+            for sensor in simulated_sensors(simulation)
+            for reading in sensor.readings()
+        ]
+    except (TypeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    records.sort(key=lambda record: (record.timestamp, record.quantity))
+    summary = (
+        f"Simulated {len(records)} readings for device {args.device!r} "
+        f"(preset={args.preset}, days={args.days}, seed={args.seed}, source=simulated)"
+    )
+
+    if args.db is not None:
+        try:
+            with ReadingStore(args.db) as store:
+                inserted = store.insert_many(records)
+        except (OSError, sqlite3.Error) as exc:
+            print(f"error: could not write {args.db}: {exc}", file=sys.stderr)
+            return 1
+        print(f"{summary}; stored {inserted} in {args.db}")
+        return 0
+
+    if args.post is not None:
+        return _post(args.post, records, summary)
+
+    print(
+        f"{summary}. Status: nothing was stored; pass --db PATH to save to SQLite "
+        "or --post to send the readings to a running API."
+    )
+    return 0
+
+
+def _post(url: str, records: list[ReadingRecord], summary: str) -> int:
+    """POST all records to ``url`` as one JSON array and report the result."""
+    endpoint = url.rstrip("/") + "/readings"
+    payload = [record.model_dump(mode="json") for record in records]
+    try:
+        request = urllib.request.Request(
+            endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            status = response.status
+            body = response.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace").strip()
+        message = f"error: {endpoint} returned HTTP {exc.code}"
+        print(f"{message}: {detail}" if detail else message, file=sys.stderr)
+        return 1
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        print(f"error: could not POST to {endpoint}: {exc}", file=sys.stderr)
+        return 1
+
+    if status != 201:
+        print(f"error: {endpoint} returned HTTP {status}, expected 201", file=sys.stderr)
+        return 1
+
+    try:
+        inserted = json.loads(body)["inserted"]
+    except (KeyError, TypeError, ValueError):
+        print(f"error: invalid response from {endpoint}: {body!r}", file=sys.stderr)
+        return 1
+
+    print(f"{summary}; posted to {endpoint}; server inserted {inserted}")
+    return 0
+
+
+def _serve(args: argparse.Namespace) -> int:
+    """Start the ingestion API with uvicorn."""
+    from .api import create_app
+
+    uvicorn.run(create_app(args.db), host=args.host, port=args.port)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,8 +231,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args:
         parser.print_help()
         return 0
-    parser.parse_args(args)
-    return 0
+    parsed = parser.parse_args(args)
+    return parsed.handler(parsed)
 
 
 if __name__ == "__main__":

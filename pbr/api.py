@@ -1,0 +1,104 @@
+"""HTTP API for reading ingestion, querying, and export.
+
+``create_app`` builds a FastAPI application over a SQLite database. Each
+request gets its own :class:`~pbr.storage.ReadingStore`; SQLite connections
+are never shared across requests.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from datetime import datetime
+from io import StringIO
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+
+from . import __version__
+from .schema import ReadingRecord, format_timestamp, parse_timestamp
+from .storage import ReadingStore
+
+ReadingPayload = ReadingRecord | list[ReadingRecord]
+
+
+async def _get_store(request: Request) -> AsyncIterator[ReadingStore]:
+    with ReadingStore(request.app.state.db_path) as store:
+        yield store
+
+
+Store = Annotated[ReadingStore, Depends(_get_store)]
+
+
+def _query_timestamp(value: str | None, name: str) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        return parse_timestamp(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"invalid {name}: {exc}") from exc
+
+
+def create_app(db_path: str | Path = "pbr.db") -> FastAPI:
+    """Build an application that stores readings at ``db_path``."""
+    app = FastAPI(title="PBR readings API", version=__version__)
+    app.state.db_path = db_path
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "version": __version__}
+
+    @app.post("/readings", status_code=201)
+    async def create_readings(payload: ReadingPayload, store: Store) -> dict[str, int]:
+        records = [payload] if isinstance(payload, ReadingRecord) else payload
+        return {"inserted": store.insert_many(records)}
+
+    @app.get("/readings")
+    async def list_readings(
+        store: Store,
+        device_id: str | None = None,
+        quantity: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        limit: int | None = Query(default=None, ge=0),
+    ) -> list[dict[str, object]]:
+        start_time = _query_timestamp(start, "start")
+        end_time = _query_timestamp(end, "end")
+        records = store.query(
+            device_id=device_id,
+            quantity=quantity,
+            start=start_time,
+            end=end_time,
+            limit=limit,
+        )
+        return [record.model_dump(mode="json") for record in records]
+
+    @app.get("/devices")
+    async def list_devices(store: Store) -> list[dict[str, object]]:
+        return [
+            {
+                "device_id": summary.device_id,
+                "readings": summary.readings,
+                "first_timestamp": format_timestamp(summary.first_timestamp),
+                "last_timestamp": format_timestamp(summary.last_timestamp),
+                "quantities": list(summary.quantities),
+            }
+            for summary in store.devices()
+        ]
+
+    @app.get("/export.csv", response_class=Response)
+    async def export_csv(store: Store) -> Response:
+        buffer = StringIO()
+        store.export_csv(buffer)
+        return Response(
+            content=buffer.getvalue(),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": 'attachment; filename="pbr-readings.csv"',
+            },
+        )
+
+    return app
+
+
+__all__ = ["create_app"]

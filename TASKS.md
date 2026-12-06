@@ -37,7 +37,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Done when: round-trip tests pass (insert → export → re-import gives equal records) and
   records without `source` are rejected.
 
-- [ ] **Task 6 — Ingestion API.**
+- [x] **Task 6 — Ingestion API.**
   `pbr/api.py` (FastAPI): `POST /readings` (single or batch), `GET /readings`,
   `GET /devices`, `GET /export.csv`, `GET /health`. `python -m pbr serve` starts it.
   `python -m pbr simulate --device demo-01 --days 7 --post` feeds it (or writes directly to DB

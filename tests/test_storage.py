@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from pbr.schema import ReadingRecord
-from pbr.storage import FIELDS, ReadingStore
+from pbr.storage import FIELDS, DeviceSummary, ReadingStore
 
 UTC = timezone.utc
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -180,3 +180,35 @@ def test_csv_import_rejects_missing_columns(tmp_path: Path) -> None:
     bad.write_text("timestamp,device_id\n2026-01-01T00:00:00Z,demo-01\n", encoding="utf-8")
     with ReadingStore(tmp_path / "pbr.db") as store, pytest.raises(ValueError, match="missing"):
         store.import_csv(bad)
+
+
+def test_devices_empty(store: ReadingStore) -> None:
+    assert store.devices() == []
+
+
+def test_devices_summary(store: ReadingStore, records: list[ReadingRecord]) -> None:
+    store.insert_many(records)
+    summaries = store.devices()
+
+    assert [summary.device_id for summary in summaries] == ["demo-01", "demo-02"]
+    assert all(isinstance(summary, DeviceSummary) for summary in summaries)
+    first, second = summaries
+    assert first.readings == 4
+    assert first.first_timestamp == T0
+    assert first.last_timestamp == T0 + timedelta(hours=4)
+    assert first.quantities == ("light", "optical_density", "ph", "temperature")
+    assert second.readings == 1
+    assert second.first_timestamp == T0 + timedelta(hours=2)
+    assert second.last_timestamp == T0 + timedelta(hours=2)
+    assert second.quantities == ("optical_density",)
+
+
+def test_devices_ordered_by_device_id(store: ReadingStore, records: list[ReadingRecord]) -> None:
+    store.insert_many(records)
+    store.insert(make_record(5, device_id="demo-00", quantity="ph", unit="pH"))
+
+    assert [summary.device_id for summary in store.devices()] == [
+        "demo-00",
+        "demo-01",
+        "demo-02",
+    ]
