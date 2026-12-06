@@ -44,7 +44,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   with `--db`).
   Done when: API tests with FastAPI TestClient pass, including a rejected invalid reading.
 
-- [ ] **Task 7 — CO2 estimate module.**
+- [x] **Task 7 — CO2 estimate module.**
   `pbr/co2.py`: OD series → biomass (via calibration, warn if placeholder) → CO2 fixed
   estimate with low/central/high range. `docs/co2-method.md` explains the method,
   assumptions, the Chisti (2007) reference, and that this is not a certified carbon credit.

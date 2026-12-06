@@ -117,6 +117,30 @@
   big JSON body (676 records for 7 days). Task 8's dashboard and Task 7's CO2 estimate can
   read the same SQLite file. No authentication: the API is for a local or trusted LAN only.
 
+### Task 7 — CO2 estimate module
+
+- Added `pbr/co2.py`: `Calibration` (linear `g/L = slope * OD + intercept`, clamped at
+  zero, `is_placeholder`), `PLACEHOLDER_CALIBRATION` (0.4 g/L per OD750, the inverse of
+  the growth model's 2.5 OD/g), `PlaceholderCalibrationWarning` (once per conversion or
+  estimate), `EstimateRange`, `CO2Estimate`, `biomass_from_od`, `co2_from_biomass`, and
+  `estimate_co2(od_values, *, calibration, volume_l=None)`.
+- Carbon fractions 45/50/55 % × 44/12 give 1.65/1.83/2.02 g CO2 per g dry biomass.
+  `estimate_co2` uses the first and last reading only, always returns per-litre results,
+  returns total grams only with `volume_l`, and reports `biomass_decreased` with zero
+  CO2 rather than a negative value.
+- Added `tests/test_co2.py` (34 tests): 1.83 central factor and 1.65–2.02 range,
+  low ≤ central ≤ high ordering, linear scaling, calibration maths and clamping, volume
+  scaling, endpoint use, falling/flat series, placeholder warning fires exactly once and
+  not at all for a real calibration, and invalid OD/volume/calibration input raises.
+- Added `docs/co2-method.md`: method diagram, formula, the 1.65/1.83/2.02 table, the
+  Chisti (2007) reference, limitations, and an explicit "not a certified carbon credit".
+- Checks: `.venv/bin/python -m pytest -q` → 197 passed; `.venv/bin/ruff check pbr tests` →
+  clean; the `docs/co2-method.md` example printed 0.206 g/L, 4.116 g in 20 L, and CO2
+  6.79–8.30 g (central 7.55 g).
+- Uncertain: no CLI or API exposure yet, since the task did not ask for it. `estimate_co2`
+  takes raw OD floats; Task 8's dashboard and Task 9's forecaster must supply the OD
+  series (from `pbr.storage`) and a calibration.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -133,3 +157,13 @@
   simulated records to omit it, the schema must change before the API is built.
 - Task 5: JSON exports are a bare array of reading objects; CSV exports use the fixed
   eight-column header in `pbr.storage.FIELDS`. Extra CSV columns are ignored on import.
+- Task 7: the shipped calibration is a placeholder (0.4 g/L per OD750) because no
+  dilution series exists for a physical device. Replace `pbr.co2.PLACEHOLDER_CALIBRATION`
+  with a measured slope/intercept and `calibration_id` before trusting any biomass or
+  CO2 number.
+- Task 7: the 45–55 % carbon band comes from the project brief, not from a measurement.
+  If you measure the carbon content of the harvested biomass, narrow the band and update
+  `CARBON_FRACTION_LOW/HIGH` in `pbr/co2.py`.
+- Task 7: `estimate_co2` uses endpoints only, so a harvest mid-series makes the estimate
+  undercount gross fixation. Say if you want an option to sum positive step-to-step
+  increases instead.
