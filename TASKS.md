@@ -98,7 +98,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   the quickstart again. Fix what you find.
   Done when: tests pass and NIGHT_LOG.md lists what you changed in the review.
 
-- [ ] **Task 13 — Morning report.**
+- [x] **Task 13 — Morning report.**
   Write `MORNING_REPORT.md` for Sofyan: what was built (by task), how to run and verify it in
   5 minutes, open decisions (licences, repo name, anything in "Decisions for Sofyan"),
   known limitations, and a suggested next step for building the first physical reactor.

@@ -329,6 +329,18 @@
   sub-second ordering. Test fixtures labelled `measured` are synthetic provenance tests, not
   measurements. Firmware fixes cannot be checked without a physical ESP32/SCD4x.
 
+### Task 13 — Morning report
+
+- Added `MORNING_REPORT.md`: what was built by task, a five-minute verification path,
+  open decisions, known limitations, and a suggested first physical build sequence.
+- Every claim was checked against the repo: 293 tests pass, `ruff check .` is clean,
+  `simulate` stored 676 readings, a live server returned `/health`, `/devices`,
+  `/export.csv`, and `/` for that database, `forecast` printed "Money: not calculated",
+  `report` wrote its PNG, and all 12 relative links resolve.
+- Files changed: `MORNING_REPORT.md`, `TASKS.md`, `NIGHT_LOG.md`.
+- Uncertain: none. The report repeats the open decisions listed below; it does not
+  resolve them.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
