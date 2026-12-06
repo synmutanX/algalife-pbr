@@ -26,9 +26,8 @@ dev = [
 [project.scripts]
 pbr = "pbr.__main__:main"
 
-[tool.setuptools]
-packages = ["pbr"]
-
+[tool.setuptools.packages.find]
+include = ["pbr*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

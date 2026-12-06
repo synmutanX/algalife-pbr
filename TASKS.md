@@ -17,7 +17,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Done when: tests cover known values (I = I0 → 0; I = I0/10 → 1.0), invalid input raises,
   and OD is never negative for I ≤ I0.
 
-- [ ] **Task 3 — Growth simulator.**
+- [x] **Task 3 — Growth simulator.**
   `pbr/model/growth.py` + presets for Spirulina and Chlorella (see AGENTS.md science notes),
   day/night light, temperature swing, pH drift, seeded noise.
   Done when: tests show biomass rises then plateaus near X_max, same seed → same output,
