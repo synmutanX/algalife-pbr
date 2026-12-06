@@ -141,6 +141,43 @@
   takes raw OD floats; Task 8's dashboard and Task 9's forecaster must supply the OD
   series (from `pbr.storage`) and a calibration.
 
+### Task 8 — Dashboard + report
+
+- Added `pbr/series.py`: one per-device aggregation shared by the page and the PNGs.
+  `device_series(store, device_id)` returns a `DeviceSeries` with the four charted
+  quantities (`optical_density`, `temperature`, `ph`, `light`), the net CO2 estimate from
+  `pbr.co2.estimate_co2`, a cumulative central-estimate series, and a `source` of
+  `simulated`, `measured`, or `mixed` (mixed is flagged as simulated, never as measured).
+  `to_payload()` is the JSON contract behind `GET /api/device/{id}/series`.
+- Added `pbr/dashboard/index.html` (+ `pbr/dashboard/__init__.py`), served at `GET /`
+  through `importlib.resources`: device picker, five Chart.js charts (OD750, temperature,
+  pH, PAR, cumulative CO2), sticky red **SIMULATED DATA** banner for simulated or mixed
+  devices, CO2 low/central/high text with `n/a` fallback, empty-state card, per-panel number
+  tables, and a plain-English footer (estimate, placeholder calibration, not a carbon
+  credit). Chart.js comes from a CDN; no build step. Package data added to `pyproject.toml`.
+- Added `pbr/report.py`: `write_report(db_path, out_dir, *, days=None, device_id=None)`
+  writes one PNG per device with five stacked panels, a provenance banner
+  (`SIMULATED DATA — not measured` / `MIXED DATA` / `Measured data`), a period title, and
+  the placeholder-calibration footnote. Matplotlib Agg only; output is deterministic.
+  `python -m pbr report [--db PATH] [--out DIR] [--device ID] [--days N]` prints one path
+  per PNG, and exits 1 with `error: ...` on a missing DB or unknown device.
+- Added `tests/test_series.py` (11), `tests/test_dashboard.py` (12), `tests/test_report.py`
+  (21): aggregation and payload contract, measured/mixed labelling, 404 and empty-state
+  paths, PNG magic bytes and banner text, `--days` window, deterministic output, CLI exit
+  codes.
+- Committed `docs/img/demo-01-timeseries.png` from a 7-day Spirulina run (seed 0, 676
+  readings): OD750 0.15 → 2.0, 27–33 °C daily swing, pH 9.2 → 9.7, seven light cycles,
+  cumulative CO2 0 → 1.34 g/L (range 1.21–1.47).
+- Added `docs/dashboard.md`: how to run the page and the report, the honesty rules, and what
+  a chart does not tell you.
+- Checks: `.venv/bin/python -m pytest -q` → 234 passed; `.venv/bin/ruff check pbr tests` →
+  clean; live `pbr serve` + seeded DB checked in a browser (page renders, banner visible,
+  series endpoint valid, unknown device 404, empty DB 200); `pbr simulate` → `pbr report`
+  reproduced the committed PNG path; 192 KB PNG opened and read.
+- Uncertain: the `--days` window is counted back from each device's **last** reading, not
+  from now, because the demo data is dated 2024. Chart.js is unpinned on the CDN. The
+  dashboard has no authentication either.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -167,3 +204,10 @@
 - Task 7: `estimate_co2` uses endpoints only, so a harvest mid-series makes the estimate
   undercount gross fixation. Say if you want an option to sum positive step-to-step
   increases instead.
+- Task 8: `docs/img/demo-01-timeseries.png` is the figure Task 11's README should link.
+  It is simulated data and says so; do not reuse it as evidence about a physical reactor.
+- Task 8: the placeholder calibration is surfaced in the page, the figure, and the docs.
+  The page shows the `calibration_id` and `calibration_is_placeholder` of the calibration
+  actually passed to `pbr.series.device_series`; replacing
+  `pbr.co2.PLACEHOLDER_CALIBRATION` (or passing a real `Calibration`) is enough. The PNG
+  report has no calibration option yet, so it always uses the placeholder and says so.

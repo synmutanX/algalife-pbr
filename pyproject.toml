@@ -28,6 +28,10 @@ pbr = "pbr.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["pbr*"]
+
+[tool.setuptools.package-data]
+"pbr.dashboard" = ["*.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

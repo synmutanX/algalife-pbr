@@ -50,7 +50,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   assumptions, the Chisti (2007) reference, and that this is not a certified carbon credit.
   Done when: tests check the 1.83 factor, the range, and that the placeholder warning fires.
 
-- [ ] **Task 8 — Dashboard + report.**
+- [x] **Task 8 — Dashboard + report.**
   `pbr/dashboard/index.html` served at `/`: per-device charts of OD, temperature, pH, light,
   cumulative CO2 estimate, with a visible "SIMULATED DATA" badge when source is simulated.
   `python -m pbr report --db pbr.db --out docs/img/` writes PNG charts; generate one from a

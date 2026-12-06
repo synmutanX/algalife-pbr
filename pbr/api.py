@@ -9,14 +9,17 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from datetime import datetime
+from importlib.resources import files
 from io import StringIO
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import HTMLResponse
 
 from . import __version__
 from .schema import ReadingRecord, format_timestamp, parse_timestamp
+from .series import device_series
 from .storage import ReadingStore
 
 ReadingPayload = ReadingRecord | list[ReadingRecord]
@@ -97,6 +100,22 @@ def create_app(db_path: str | Path = "pbr.db") -> FastAPI:
                 "Content-Disposition": 'attachment; filename="pbr-readings.csv"',
             },
         )
+
+    @app.get("/api/device/{device_id}/series")
+    async def get_device_series(device_id: str, store: Store) -> dict[str, object]:
+        try:
+            series = device_series(store, device_id)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=f"unknown device {device_id!r}: no readings stored for it",
+            ) from exc
+        return series.to_payload()
+
+    @app.get("/", response_class=HTMLResponse)
+    async def dashboard() -> HTMLResponse:
+        html = files("pbr.dashboard").joinpath("index.html").read_text(encoding="utf-8")
+        return HTMLResponse(content=html)
 
     return app
 

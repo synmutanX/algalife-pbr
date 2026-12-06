@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlgaLife PBR — readings dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+<style>
+  :root {
+    --ink: #1c2430;
+    --muted: #56636f;
+    --line: #d7dee6;
+    --page: #f4f7f9;
+    --card: #ffffff;
+    --accent: #0b6b4f;
+    --sim: #b00020;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--page);
+    line-height: 1.45;
+  }
+  .sim-banner {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding: 0.7rem 1rem;
+    background: var(--sim);
+    color: #ffffff;
+    text-align: center;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    font-size: 1.05rem;
+  }
+  .sim-banner .small {
+    display: block;
+    font-weight: 400;
+    letter-spacing: 0;
+    font-size: 0.85rem;
+    opacity: 0.95;
+  }
+  header, main, footer {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  header { padding-top: 1.25rem; padding-bottom: 0.5rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 0.2rem; }
+  header p { margin: 0; color: var(--muted); }
+  main { padding-bottom: 2rem; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.75rem 0;
+  }
+  .controls label { font-weight: 600; }
+  select {
+    font: inherit;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--ink);
+    min-width: 15rem;
+  }
+  .meta { color: var(--muted); font-size: 0.92rem; margin: 0.25rem 0 0.75rem; }
+  .notice {
+    padding: 0.7rem 0.9rem;
+    border: 1px solid #e5b45c;
+    border-radius: 8px;
+    background: #fff7e8;
+    margin: 0 0 1rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 1rem;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 0.9rem 1rem 0.75rem;
+    min-width: 0;
+  }
+  .panel.wide { grid-column: 1 / -1; }
+  .panel h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+  .panel h2 .unit { color: var(--muted); font-weight: 400; }
+  .canvas-wrap { position: relative; height: 240px; }
+  .panel .note { color: var(--muted); font-size: 0.9rem; margin: 0.5rem 0 0; }
+  .panel .hint { color: var(--muted); font-size: 0.85rem; margin: 0.4rem 0 0; }
+  .co2-range { margin: 0.5rem 0 0; font-size: 0.95rem; }
+  .co2-range b { color: var(--accent); }
+  details { margin-top: 0.6rem; }
+  summary { cursor: pointer; color: var(--accent); font-size: 0.9rem; }
+  .table-wrap { max-height: 260px; overflow: auto; margin-top: 0.4rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 0.2rem 0.5rem; border-bottom: 1px solid var(--line); }
+  th { position: sticky; top: 0; background: var(--card); }
+  td:last-child, th:last-child { text-align: right; }
+  footer {
+    border-top: 1px solid var(--line);
+    padding-top: 0.9rem;
+    padding-bottom: 1.5rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  footer p { margin: 0.3rem 0; }
+  code { background: #eef2f5; padding: 0.05rem 0.3rem; border-radius: 4px; font-size: 0.92em; }
+  .empty {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.25rem 1.4rem;
+  }
+  .empty h2 { margin-top: 0; font-size: 1.15rem; }
+</style>
+</head>
+<body>
+
+<div id="sim-banner" class="sim-banner" role="alert" hidden>
+  SIMULATED DATA
+  <span class="small">These readings come from the growth model, not from a real reactor.</span>
+</div>
+
+<header>
+  <h1>AlgaLife PBR — readings dashboard</h1>
+  <p>A simple view of one reactor's sensor readings over time.</p>
+</header>
+
+<main>
+  <noscript>
+    <p class="empty">This dashboard needs JavaScript enabled to load and draw the readings.</p>
+  </noscript>
+
+  <section class="controls" id="controls" hidden>
+    <label for="device">Device</label>
+    <select id="device"></select>
+  </section>
+  <p class="meta" id="meta">Loading devices…</p>
+  <p class="notice" id="notice" hidden></p>
+  <p class="notice" id="library-note" hidden>
+    The chart library could not be loaded (it comes from the internet), so the panels
+    below show the numbers only.
+  </p>
+
+  <div class="grid" id="charts" hidden></div>
+
+  <section class="empty" id="empty-state" hidden>
+    <h2>No readings yet</h2>
+    <p>This database is empty. Add some readings, then reload this page.</p>
+    <p>From a terminal, try
+      <code>python -m pbr simulate --device demo-01 --days 7 --db pbr.db</code>
+      and then start the server with
+      <code>python -m pbr serve --db pbr.db</code>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>
+    <strong>CO2 numbers are estimates, not measurements.</strong>
+    They come from optical density through a placeholder OD-to-biomass calibration,
+    so treat them as a rough indication only. This is not a certified carbon credit.
+  </p>
+  <p>
+    How the estimate works: <code>docs/co2-method.md</code>.
+    How this page works: <code>docs/dashboard.md</code>.
+    Data format: <code>docs/data-schema.md</code>.
+  </p>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var PANELS = [
+    {
+      key: "optical_density",
+      title: "Optical density",
+      unit: "OD750",
+      color: "#0b6b4f",
+      beginAtZero: true,
+      hint: "How much light the culture scatters. Higher usually means more algae. " +
+        "Above about OD 1 (1 cm path) the sample should be diluted before it is trusted."
+    },
+    {
+      key: "temperature",
+      title: "Temperature",
+      unit: "°C",
+      color: "#c05600",
+      beginAtZero: false,
+      hint: "Culture temperature. Growth slows far from the strain's optimum."
+    },
+    {
+      key: "ph",
+      title: "pH",
+      unit: "pH",
+      color: "#6b3fa0",
+      beginAtZero: false,
+      hint: "Acidity or alkalinity of the culture. The simulator drifts it up as CO2 is consumed."
+    },
+    {
+      key: "light",
+      title: "Light",
+      unit: "µmol m⁻² s⁻¹",
+      color: "#a07800",
+      beginAtZero: true,
+      hint: "Light available to the culture (PAR). Lux sensors do not measure PAR directly."
+    },
+    {
+      key: "co2_cumulative",
+      title: "CO2 fixed (cumulative)",
+      unit: "g CO₂ / L",
+      color: "#0a6f8f",
+      beginAtZero: true,
+      wide: true,
+      hint: "Running total of the central CO₂ estimate per litre of culture, derived from optical density."
+    }
+  ];
+
+  var SOURCE_LABELS = {
+    simulated: "simulated",
+    mixed: "simulated + measured (mixed)"
+  };
+
+  var panels = [];
+  var chartsAvailable = false;
+
+  function el(id) {
+    return document.getElementById(id);
+  }
+
+  function fmtValue(value) {
+    var abs = Math.abs(value);
+    if (abs >= 100) return value.toFixed(0);
+    if (abs >= 10) return value.toFixed(1);
+    return value.toFixed(2);
+  }
+
+  function fmtAxisTime(ms) {
+    return new Date(ms).toLocaleString(undefined, {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+    });
+  }
+
+  function fmtFullTime(ms) {
+    return new Date(ms).toLocaleString(undefined, {
+      year: "numeric", month: "short", day: "numeric",
+      hour: "2-digit", minute: "2-digit"
+    });
+  }
+
+  function showNotice(message) {
+    var notice = el("notice");
+    notice.textContent = message;
+    notice.hidden = false;
+    el("meta").textContent = "";
+  }
+
+  function clearNotice() {
+    var notice = el("notice");
+    notice.textContent = "";
+    notice.hidden = true;
+  }
+
+  function makeTable(panel) {
+    var details = document.createElement("details");
+    var summary = document.createElement("summary");
+    summary.textContent = "Show the numbers";
+    var wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    var table = document.createElement("table");
+    var head = document.createElement("thead");
+    var headRow = document.createElement("tr");
+    var timeHead = document.createElement("th");
+    timeHead.scope = "col";
+    timeHead.textContent = "Time";
+    var valueHead = document.createElement("th");
+    valueHead.scope = "col";
+    valueHead.textContent = panel.config.title + " (" + panel.config.unit + ")";
+    headRow.append(timeHead, valueHead);
+    head.append(headRow);
+    var body = document.createElement("tbody");
+    table.append(head, body);
+    wrap.append(table);
+    details.append(summary, wrap);
+    details.addEventListener("toggle", function () {
+      if (details.open) fillTable(panel);
+    });
+    panel.details = details;
+    panel.tbody = body;
+    return details;
+  }
+
+  function fillTable(panel) {
+    if (panel.tableFilled || !panel.tbody) return;
+    var fragment = document.createDocumentFragment();
+    panel.points.forEach(function (point) {
+      var row = document.createElement("tr");
+      var timeCell = document.createElement("td");
+      timeCell.textContent = fmtFullTime(Date.parse(point.t));
+      var valueCell = document.createElement("td");
+      valueCell.textContent = fmtValue(point.v);
+      row.append(timeCell, valueCell);
+      fragment.append(row);
+    });
+    panel.tbody.append(fragment);
+    panel.tableFilled = true;
+  }
+
+  function resetTable(panel) {
+    panel.tableFilled = false;
+    if (panel.tbody) panel.tbody.replaceChildren();
+  }
+
+  function makeChart(panel) {
+    if (typeof window.Chart !== "function") return null;
+    var context = panel.canvas.getContext("2d");
+    return new window.Chart(context, {
+      type: "line",
+      data: {
+        datasets: [{
+          label: panel.config.title,
+          data: [],
+          borderColor: panel.config.color,
+          backgroundColor: panel.config.color + "22",
+          fill: panel.config.key === "co2_cumulative",
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHitRadius: 8,
+          tension: 0.25
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        parsing: false,
+        interaction: { mode: "nearest", intersect: false },
+        scales: {
+          x: {
+            type: "linear",
+            grid: { display: false },
+            ticks: {
+              maxTicksLimit: 6,
+              maxRotation: 0,
+              callback: function (value) { return fmtAxisTime(value); }
+            },
+            title: { display: true, text: "time" }
+          },
+          y: {
+            beginAtZero: panel.config.beginAtZero,
+            ticks: { maxTicksLimit: 6 },
+            title: { display: true, text: panel.config.unit }
+          }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: function (items) {
+                return items.length ? fmtFullTime(items[0].parsed.x) : "";
+              },
+              label: function (item) {
+                return fmtValue(item.parsed.y) + " " + panel.config.unit;
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function buildPanels() {
+    var grid = el("charts");
+    chartsAvailable = typeof window.Chart === "function";
+    PANELS.forEach(function (config) {
+      var section = document.createElement("section");
+      section.className = "panel" + (config.wide ? " wide" : "");
+
+      var heading = document.createElement("h2");
+      heading.textContent = config.title;
+      var unit = document.createElement("span");
+      unit.className = "unit";
+      if (config.unit !== config.title) unit.textContent = " (" + config.unit + ")";
+      heading.append(unit);
+      section.append(heading);
+
+      var wrap = document.createElement("div");
+      wrap.className = "canvas-wrap";
+      var canvas = document.createElement("canvas");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", config.title + " over time");
+      wrap.append(canvas);
+      section.append(wrap);
+
+      var panel = {
+        config: config,
+        canvas: canvas,
+        chart: null,
+        points: [],
+        tableFilled: false
+      };
+
+      if (config.key === "co2_cumulative") {
+        var range = document.createElement("p");
+        range.className = "co2-range";
+        range.id = "co2-range";
+        range.textContent = "Loading CO₂ estimate…";
+        section.append(range);
+      }
+
+      if (!chartsAvailable) {
+        wrap.hidden = true;
+        el("library-note").hidden = false;
+      }
+
+      var dataNote = document.createElement("p");
+      dataNote.className = "note";
+      dataNote.hidden = true;
+      section.append(dataNote);
+
+      var hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = config.hint;
+      section.append(hint);
+
+      section.append(makeTable(panel));
+      grid.append(section);
+      panel.wrap = wrap;
+      panel.dataNote = dataNote;
+      panels.push(panel);
+    });
+  }
+
+  function renderCo2Summary(data) {
+    var node = el("co2-range");
+    if (!node) return;
+    node.replaceChildren();
+    var co2 = data.co2;
+    if (!co2) {
+      node.textContent = "n/a — CO₂ is estimated from optical density, and this device has " +
+        "fewer than two optical-density readings.";
+      return;
+    }
+    var per = co2.per_litre;
+    function bold(text) {
+      var b = document.createElement("b");
+      b.textContent = text;
+      return b;
+    }
+    node.append(
+      "Whole-series CO₂ estimate: low ", bold(fmtValue(per.low)),
+      " / central ", bold(fmtValue(per.central)),
+      " / high ", bold(fmtValue(per.high)),
+      " g CO₂ per litre of culture."
+    );
+    if (co2.biomass_decreased) {
+      node.append(" Net biomass decreased over the series, so the estimate is 0.");
+    }
+    if (data.calibration_id) {
+      node.append(" Calibration id: " + data.calibration_id + ".");
+      if (data.calibration_is_placeholder) {
+        node.append(" This is a placeholder calibration, not a real OD-to-biomass curve.");
+      }
+    }
+  }
+
+  function timeRange(data) {
+    var first = null;
+    var last = null;
+    var groups = Object.keys(data.series || {}).map(function (key) {
+      return data.series[key];
+    });
+    groups.push(data.co2_cumulative || []);
+    groups.forEach(function (points) {
+      points.forEach(function (point) {
+        var t = Date.parse(point.t);
+        if (!Number.isFinite(t)) return;
+        if (first === null || t < first) first = t;
+        if (last === null || t > last) last = t;
+      });
+    });
+    if (first === null) return "";
+    return fmtFullTime(first) + " to " + fmtFullTime(last);
+  }
+
+  function render(data) {
+    el("sim-banner").hidden = !data.is_simulated;
+
+    var source = SOURCE_LABELS[data.source] || data.source;
+    var bits = [data.readings + " readings", "source: " + source];
+    var range = timeRange(data);
+    if (range) bits.push(range);
+    el("meta").textContent = bits.join(" · ");
+
+    panels.forEach(function (panel) {
+      var points = panel.config.key === "co2_cumulative"
+        ? (data.co2_cumulative || [])
+        : ((data.series && data.series[panel.config.key]) || []);
+      panel.points = points;
+      resetTable(panel);
+
+      if (points.length === 0) {
+        panel.wrap.hidden = true;
+        if (panel.config.key === "co2_cumulative") {
+          panel.dataNote.hidden = true;
+        } else {
+          panel.dataNote.textContent = "No " + panel.config.title.toLowerCase() +
+            " readings for this device.";
+          panel.dataNote.hidden = false;
+        }
+      } else {
+        panel.dataNote.hidden = true;
+        if (chartsAvailable) panel.wrap.hidden = false;
+      }
+
+      if (!panel.chart && points.length) panel.chart = makeChart(panel);
+      if (panel.chart) {
+        panel.chart.data.datasets[0].data = points.map(function (point) {
+          return { x: Date.parse(point.t), y: point.v };
+        });
+        panel.chart.update("none");
+      }
+
+      if (panel.details.open) fillTable(panel);
+    });
+
+    renderCo2Summary(data);
+    el("charts").hidden = false;
+  }
+
+  async function selectDevice(deviceId) {
+    clearNotice();
+    el("meta").textContent = deviceId + " · loading readings…";
+    var response;
+    try {
+      response = await fetch("/api/device/" + encodeURIComponent(deviceId) + "/series");
+    } catch (error) {
+      el("charts").hidden = true;
+      showNotice("Could not reach the server: " + error.message);
+      return;
+    }
+    if (!response.ok) {
+      var detail = "";
+      try {
+        var body = await response.json();
+        if (body && body.detail) detail = String(body.detail);
+      } catch (error) {
+        /* the error body was not JSON; fall back to the status code */
+      }
+      el("charts").hidden = true;
+      showNotice("Could not load readings for \"" + deviceId + "\": " +
+        (detail || ("the server answered with status " + response.status + ".")));
+      return;
+    }
+    var data;
+    try {
+      data = await response.json();
+    } catch (error) {
+      el("charts").hidden = true;
+      showNotice("The server sent a response that is not valid JSON.");
+      return;
+    }
+    render(data);
+  }
+
+  async function loadDevices() {
+    var response;
+    try {
+      response = await fetch("/devices");
+    } catch (error) {
+      showNotice("Could not reach the server: " + error.message);
+      return;
+    }
+    if (!response.ok) {
+      showNotice("Could not list devices: the server answered with status " + response.status + ".");
+      return;
+    }
+    var devices;
+    try {
+      devices = await response.json();
+    } catch (error) {
+      showNotice("The server sent a device list that is not valid JSON.");
+      return;
+    }
+
+    var select = el("device");
+    select.replaceChildren();
+    if (!Array.isArray(devices) || devices.length === 0) {
+      el("controls").hidden = true;
+      el("charts").hidden = true;
+      el("meta").textContent = "";
+      el("empty-state").hidden = false;
+      return;
+    }
+
+    el("empty-state").hidden = true;
+    devices.forEach(function (device) {
+      var option = document.createElement("option");
+      option.value = device.device_id;
+      option.textContent = device.device_id + " (" + device.readings + " readings)";
+      select.append(option);
+    });
+    el("controls").hidden = false;
+    select.addEventListener("change", function () {
+      selectDevice(select.value);
+    });
+    await selectDevice(devices[0].device_id);
+  }
+
+  function init() {
+    buildPanels();
+    loadDevices();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

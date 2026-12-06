@@ -124,6 +124,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve_parser.set_defaults(handler=_serve)
 
+    report_parser = subparsers.add_parser(
+        "report",
+        help="write PNG time-series reports, one per device",
+        description=(
+            "Write one PNG time-series report per device: optical density, "
+            "temperature, pH, light, and the cumulative CO2 estimate. "
+            "Every figure states whether its readings are simulated or measured."
+        ),
+    )
+    report_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="SQLite database to read (default: %(default)s)",
+    )
+    report_parser.add_argument(
+        "--out",
+        default="docs/img/",
+        metavar="DIR",
+        help="directory for the PNG files, created if missing (default: %(default)s)",
+    )
+    report_parser.add_argument(
+        "--device",
+        action="append",
+        metavar="ID",
+        help="only this device; repeat to report several (default: every device)",
+    )
+    report_parser.add_argument(
+        "--days",
+        type=float,
+        metavar="N",
+        help="only the last N days of each device's readings (default: all)",
+    )
+    report_parser.set_defaults(handler=_report)
     return parser
 
 
@@ -222,6 +256,20 @@ def _serve(args: argparse.Namespace) -> int:
     from .api import create_app
 
     uvicorn.run(create_app(args.db), host=args.host, port=args.port)
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    """Write PNG reports for the selected devices and print one path per file."""
+    from .report import write_report
+
+    try:
+        paths = write_report(args.db, args.out, days=args.days, device_id=args.device)
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    for path in paths:
+        print(path)
     return 0
 
 
