@@ -57,7 +57,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   7-day Spirulina simulation and commit the PNG for the README.
   Done when: GET `/` returns the page in a test, and the PNG exists.
 
-- [ ] **Task 9 — Yield & economics calculator (successor of the old AlgaLife "Alga Invest").**
+- [x] **Task 9 — Yield & economics calculator (successor of the old AlgaLife "Alga Invest").**
   `pbr/forecast.py`: a `Forecaster` interface plus a `MechanisticForecaster` that uses the growth
   model to answer "if I run a reactor of V litres with strain S for D days, what do I get?".
   Output low / central / high for: dry biomass (g), CO2 fixed estimate (g), and — only when the

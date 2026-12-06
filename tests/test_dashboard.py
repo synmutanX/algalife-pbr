@@ -148,3 +148,34 @@ def test_unknown_device_returns_404_with_detail(client: TestClient) -> None:
     assert response.status_code == 404
     assert "unknown device" in response.json()["detail"]
     assert "nope" in response.json()["detail"]
+
+
+def test_dashboard_has_a_forecast_form(client: TestClient) -> None:
+    response = client.get("/")
+
+    assert response.status_code == 200
+    html = response.text
+    assert 'id="forecast-form"' in html
+    for element_id in (
+        "fc-strain",
+        "fc-volume",
+        "fc-days",
+        "fc-biomass-price",
+        "fc-electricity-price",
+        "fc-power",
+        "fc-setup-cost",
+        "fc-currency",
+        "fc-submit",
+        "forecast-result",
+    ):
+        assert f'id="{element_id}"' in html
+
+
+def test_dashboard_forecast_calls_the_forecast_endpoint(client: TestClient) -> None:
+    response = client.get("/")
+
+    assert response.status_code == 200
+    html = response.text
+    assert '"/forecast?"' in html
+    assert "not financial advice" in html
+    assert "/api/device/" in html

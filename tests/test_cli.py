@@ -12,6 +12,7 @@ from typing import Any, ClassVar
 import pytest
 
 import pbr.__main__ as cli
+from pbr.forecast import ForecastInput, MechanisticForecaster
 from pbr.storage import ReadingStore
 
 UTC = timezone.utc
@@ -230,3 +231,112 @@ def test_serve_wires_create_app_and_uvicorn(
         "port": 9001,
     }
     assert not db_path.exists()
+
+
+def test_forecast_json_matches_a_direct_forecast(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = _run(["forecast", "--volume-l", "20", "--days", "3", "--json"])
+
+    assert code == 0
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    expected = MechanisticForecaster().forecast(
+        ForecastInput(strain="spirulina", volume_l=20.0, days=3.0)
+    )
+
+    assert payload["biomass_produced_g"]["central"] == pytest.approx(
+        expected.biomass_produced_g.central
+    )
+    assert payload["source"] == "simulated"
+    assert payload["money"] is None
+    assert captured.err == ""
+
+
+def test_forecast_text_mentions_biomass_and_co2(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _run(["forecast", "--volume-l", "20", "--days", "3"]) == 0
+
+    captured = capsys.readouterr()
+    output = captured.out.lower()
+    assert "biomass" in output
+    assert "co2" in output
+    assert "simulated" in output
+    assert captured.err == ""
+
+
+def test_forecast_with_all_prices_reports_money(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = _run(
+        [
+            "forecast",
+            "--volume-l",
+            "20",
+            "--days",
+            "3",
+            "--biomass-price-per-kg",
+            "1000000",
+            "--electricity-price-per-kwh",
+            "1500",
+            "--power-w",
+            "10",
+            "--setup-cost",
+            "50000",
+            "--currency",
+            "IDR",
+        ]
+    )
+
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "IDR" in output
+    assert "Revenue" in output
+    assert "Payback" in output
+
+
+def test_forecast_partial_prices_exit_with_an_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = _run(
+        [
+            "forecast",
+            "--volume-l",
+            "20",
+            "--days",
+            "3",
+            "--biomass-price-per-kg",
+            "1000",
+        ]
+    )
+
+    assert code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error:")
+    for flag in ("--electricity-price-per-kwh", "--power-w", "--setup-cost"):
+        assert flag in captured.err
+    assert "--biomass-price-per-kg" not in captured.err
+
+
+def test_forecast_unknown_strain_is_an_argparse_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        _run(["forecast", "--volume-l", "20", "--days", "3", "--strain", "nostoc"])
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert "invalid choice" in captured.err
+    assert "nostoc" in captured.err
+
+
+def test_forecast_invalid_volume_exits_with_an_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _run(["forecast", "--volume-l", "-5", "--days", "3"]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error:")

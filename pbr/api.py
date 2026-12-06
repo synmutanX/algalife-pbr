@@ -18,11 +18,22 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 
 from . import __version__
+from .forecast import ForecastInput, MechanisticForecaster, Prices
 from .schema import ReadingRecord, format_timestamp, parse_timestamp
 from .series import device_series
 from .storage import ReadingStore
 
 ReadingPayload = ReadingRecord | list[ReadingRecord]
+
+# The forecaster is deterministic and stateless, so one instance serves all requests.
+_forecaster = MechanisticForecaster()
+
+_FORECAST_PRICE_PARAMS = (
+    "biomass_price_per_kg",
+    "electricity_price_per_kwh",
+    "power_w",
+    "setup_cost",
+)
 
 
 async def _get_store(request: Request) -> AsyncIterator[ReadingStore]:
@@ -116,6 +127,48 @@ def create_app(db_path: str | Path = "pbr.db") -> FastAPI:
     async def dashboard() -> HTMLResponse:
         html = files("pbr.dashboard").joinpath("index.html").read_text(encoding="utf-8")
         return HTMLResponse(content=html)
+
+
+    @app.get("/forecast")
+    async def get_forecast(
+        volume_l: float = Query(gt=0, le=1_000_000),
+        days: float = Query(gt=0, le=365),
+        strain: str = "spirulina",
+        biomass_price_per_kg: float | None = Query(default=None, ge=0),
+        electricity_price_per_kwh: float | None = Query(default=None, ge=0),
+        power_w: float | None = Query(default=None, ge=0),
+        setup_cost: float | None = Query(default=None, ge=0),
+        currency: str = "IDR",
+    ) -> dict[str, object]:
+        provided = [
+            value is not None
+            for value in (biomass_price_per_kg, electricity_price_per_kwh, power_w, setup_cost)
+        ]
+        if any(provided) and not all(provided):
+            missing = [
+                name
+                for name, given in zip(_FORECAST_PRICE_PARAMS, provided, strict=True)
+                if not given
+            ]
+            raise HTTPException(
+                status_code=422,
+                detail=f"supply all four price parameters or none; missing: {', '.join(missing)}",
+            )
+        try:
+            prices = None
+            if all(provided):
+                prices = Prices(
+                    biomass_price_per_kg=biomass_price_per_kg,
+                    electricity_price_per_kwh=electricity_price_per_kwh,
+                    power_w=power_w,
+                    setup_cost=setup_cost,
+                    currency=currency,
+                )
+            request = ForecastInput(strain=strain, volume_l=volume_l, days=days)
+            forecast = _forecaster.forecast(request, prices=prices)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return forecast.to_payload()
 
     return app
 

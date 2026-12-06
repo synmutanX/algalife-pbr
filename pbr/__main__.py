@@ -13,6 +13,7 @@ from datetime import datetime
 import uvicorn
 
 from . import __version__
+from .forecast import ForecastInput, MechanisticForecaster, Prices, format_forecast
 from .model import DEFAULT_START, PRESETS, growth
 from .schema import ReadingRecord, parse_timestamp
 from .sensors import simulated_sensors
@@ -158,6 +159,71 @@ def build_parser() -> argparse.ArgumentParser:
         help="only the last N days of each device's readings (default: all)",
     )
     report_parser.set_defaults(handler=_report)
+
+    forecast_parser = subparsers.add_parser(
+        "forecast",
+        help="estimate biomass, CO2, and money for a planned run",
+        description=(
+            "Estimate biomass production, CO2 fixed, and, when prices are "
+            "given, revenue, running cost, and simple payback for one reactor. "
+            "Every number is simulated model output."
+        ),
+    )
+    forecast_parser.add_argument(
+        "--strain",
+        choices=sorted(PRESETS),
+        default="spirulina",
+        help="growth preset to forecast (default: %(default)s)",
+    )
+    forecast_parser.add_argument(
+        "--volume-l",
+        type=float,
+        required=True,
+        metavar="L",
+        help="culture volume in litres",
+    )
+    forecast_parser.add_argument(
+        "--days",
+        type=float,
+        required=True,
+        metavar="D",
+        help="length of the planned run in days",
+    )
+    forecast_parser.add_argument(
+        "--biomass-price-per-kg",
+        type=float,
+        metavar="X",
+        help="user-supplied biomass price; give all four price options or none",
+    )
+    forecast_parser.add_argument(
+        "--electricity-price-per-kwh",
+        type=float,
+        metavar="Y",
+        help="user-supplied electricity price; give all four price options or none",
+    )
+    forecast_parser.add_argument(
+        "--power-w",
+        type=float,
+        metavar="W",
+        help="reactor power draw in watts; give all four price options or none",
+    )
+    forecast_parser.add_argument(
+        "--setup-cost",
+        type=float,
+        metavar="C",
+        help="one-off setup cost; give all four price options or none",
+    )
+    forecast_parser.add_argument(
+        "--currency",
+        default="IDR",
+        help="label for the money values; never converted (default: %(default)s)",
+    )
+    forecast_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print the forecast as JSON instead of text",
+    )
+    forecast_parser.set_defaults(handler=_forecast)
     return parser
 
 
@@ -270,6 +336,48 @@ def _report(args: argparse.Namespace) -> int:
         return 1
     for path in paths:
         print(path)
+    return 0
+
+
+_PRICE_FLAGS: tuple[tuple[str, str], ...] = (
+    ("biomass_price_per_kg", "--biomass-price-per-kg"),
+    ("electricity_price_per_kwh", "--electricity-price-per-kwh"),
+    ("power_w", "--power-w"),
+    ("setup_cost", "--setup-cost"),
+)
+
+
+def _forecast(args: argparse.Namespace) -> int:
+    """Estimate biomass, CO2, and money for one planned run."""
+    supplied = [name for name, _ in _PRICE_FLAGS if getattr(args, name) is not None]
+    if supplied and len(supplied) < len(_PRICE_FLAGS):
+        missing = ", ".join(flag for name, flag in _PRICE_FLAGS if name not in supplied)
+        print(
+            f"error: price options must be given together; missing: {missing}",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        request = ForecastInput(strain=args.strain, volume_l=args.volume_l, days=args.days)
+        prices = (
+            Prices(
+                biomass_price_per_kg=args.biomass_price_per_kg,
+                electricity_price_per_kwh=args.electricity_price_per_kwh,
+                power_w=args.power_w,
+                setup_cost=args.setup_cost,
+                currency=args.currency,
+            )
+            if supplied
+            else None
+        )
+        forecast = MechanisticForecaster().forecast(request, prices=prices)
+    except (TypeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(forecast.to_payload()))
+    else:
+        print(format_forecast(forecast))
     return 0
 
 

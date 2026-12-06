@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -266,3 +267,107 @@ def test_empty_store(client: TestClient) -> None:
     response = client.get("/export.csv")
     assert response.status_code == 200
     assert response.text.splitlines() == [",".join(FIELDS)]
+
+
+def test_forecast_without_prices(client: TestClient) -> None:
+    response = client.get("/forecast", params={"volume_l": 20, "days": 7})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["strain"] == "spirulina"
+    assert payload["source"] == "simulated"
+    assert payload["money"] is None
+    produced = payload["biomass_produced_g"]
+    assert produced["low"] <= produced["central"] <= produced["high"]
+    co2 = payload["co2_fixed_g"]
+    assert co2["low"] <= co2["central"] <= co2["high"]
+    assert payload["notes"]
+    assert any("no prices" in note.lower() for note in payload["notes"])
+
+
+def test_forecast_with_prices(client: TestClient) -> None:
+    response = client.get(
+        "/forecast",
+        params={
+            "volume_l": 20,
+            "days": 7,
+            "biomass_price_per_kg": 1_000_000,
+            "electricity_price_per_kwh": 1500,
+            "power_w": 10,
+            "setup_cost": 50_000,
+        },
+    )
+    assert response.status_code == 200
+    money = response.json()["money"]
+    assert isinstance(money, dict)
+    assert set(money) == {
+        "currency",
+        "biomass_price_per_kg",
+        "electricity_price_per_kwh",
+        "power_w",
+        "setup_cost",
+        "revenue",
+        "running_cost",
+        "net_gain",
+        "payback_days",
+        "payback_note",
+    }
+    assert money["currency"] == "IDR"
+    for key in (
+        "biomass_price_per_kg",
+        "electricity_price_per_kwh",
+        "power_w",
+        "setup_cost",
+        "running_cost",
+    ):
+        assert isinstance(money[key], float)
+    revenue = money["revenue"]
+    assert revenue["low"] <= revenue["central"] <= revenue["high"]
+    net_gain = money["net_gain"]
+    assert net_gain["low"] <= net_gain["central"] <= net_gain["high"]
+    assert money["payback_days"] is None or isinstance(money["payback_days"], float)
+    assert isinstance(money["payback_note"], str)
+    assert money["payback_note"]
+
+
+def test_forecast_rejects_partial_prices(client: TestClient) -> None:
+    response = client.get(
+        "/forecast",
+        params={"volume_l": 20, "days": 7, "biomass_price_per_kg": 1000},
+    )
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, str)
+    for name in ("electricity_price_per_kwh", "power_w", "setup_cost"):
+        assert name in detail
+
+
+def test_forecast_rejects_unknown_strain(client: TestClient) -> None:
+    response = client.get("/forecast", params={"volume_l": 20, "days": 7, "strain": "nope"})
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, str)
+    assert "unknown strain" in detail.lower()
+    assert "nope" in detail
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"volume_l": 0, "days": 7},
+        {"volume_l": 20, "days": 0},
+        {"volume_l": 20, "days": 400},
+    ],
+    ids=["zero-volume", "zero-days", "too-many-days"],
+)
+def test_forecast_rejects_invalid_limits(
+    client: TestClient, params: dict[str, float]
+) -> None:
+    assert client.get("/forecast", params=params).status_code == 422
+
+
+def test_forecast_is_json_serializable_with_empty_database(client: TestClient) -> None:
+    assert client.get("/readings").json() == []
+    response = client.get("/forecast", params={"volume_l": 20, "days": 7, "strain": "chlorella"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert json.loads(json.dumps(payload)) == payload

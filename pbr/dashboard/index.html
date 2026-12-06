@@ -121,6 +121,63 @@
     padding: 1.25rem 1.4rem;
   }
   .empty h2 { margin-top: 0; font-size: 1.15rem; }
+  .forecast { margin-top: 1rem; }
+  .forecast-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.75rem 1rem;
+    margin-top: 0.7rem;
+  }
+  .fc-field { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
+  .fc-field label { font-weight: 600; font-size: 0.9rem; }
+  .fc-field input, .fc-field select {
+    width: 100%;
+    min-width: 0;
+    font: inherit;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--ink);
+  }
+  .fc-prices {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0.5rem 0.75rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .fc-prices legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.3rem; }
+  .fc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.75rem 1rem;
+  }
+  .fc-actions { grid-column: 1 / -1; }
+  .fc-actions button {
+    font: inherit;
+    font-weight: 600;
+    padding: 0.5rem 1.3rem;
+    border: 0;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #ffffff;
+    cursor: pointer;
+  }
+  .fc-actions button:disabled { opacity: 0.6; cursor: progress; }
+  .forecast-result { margin-top: 0.9rem; }
+  .forecast-result h3 { font-size: 0.98rem; margin: 0 0 0.4rem; }
+  .forecast-result h4 { font-size: 0.92rem; margin: 0 0 0.35rem; }
+  .fc-line { margin: 0.2rem 0; font-size: 0.92rem; }
+  .fc-money { margin-top: 0.7rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+  .fc-notes {
+    margin: 0.7rem 0 0;
+    padding-left: 1.1rem;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .fc-notes li { margin: 0.15rem 0; }
+  .fc-error { margin: 0.2rem 0; color: var(--sim); font-size: 0.92rem; }
 </style>
 </head>
 <body>
@@ -152,6 +209,68 @@
   </p>
 
   <div class="grid" id="charts" hidden></div>
+
+  <section class="panel forecast" id="forecast" aria-labelledby="forecast-title">
+    <h2 id="forecast-title">Forecast</h2>
+    <p class="note">
+      Every number below is an estimate from the illustrative simulated growth model.
+      It is not a measurement, and it is not financial advice.
+    </p>
+
+    <form id="forecast-form" class="forecast-form">
+      <div class="fc-field">
+        <label for="fc-strain">Strain</label>
+        <select id="fc-strain" name="strain">
+          <option value="spirulina" selected>Spirulina</option>
+          <option value="chlorella">Chlorella</option>
+        </select>
+      </div>
+      <div class="fc-field">
+        <label for="fc-volume">Reactor volume (L)</label>
+        <input id="fc-volume" name="volume_l" type="number" min="1" step="any" value="20" required>
+      </div>
+      <div class="fc-field">
+        <label for="fc-days">Days of growth</label>
+        <input id="fc-days" name="days" type="number" min="1" step="any" value="7" required>
+      </div>
+
+      <fieldset class="fc-prices">
+        <legend>Prices (optional — leave blank to skip revenue and payback)</legend>
+        <div class="fc-grid">
+          <div class="fc-field">
+            <label for="fc-biomass-price">Biomass price per kg (optional)</label>
+            <input id="fc-biomass-price" name="biomass_price_per_kg" type="number"
+                   min="0" step="any" placeholder="optional">
+          </div>
+          <div class="fc-field">
+            <label for="fc-electricity-price">Electricity price per kWh (optional)</label>
+            <input id="fc-electricity-price" name="electricity_price_per_kwh" type="number"
+                   min="0" step="any" placeholder="optional">
+          </div>
+          <div class="fc-field">
+            <label for="fc-power">Lamp and stirrer power (W, optional)</label>
+            <input id="fc-power" name="power_w" type="number" min="0" step="any"
+                   placeholder="optional">
+          </div>
+          <div class="fc-field">
+            <label for="fc-setup-cost">Setup cost (optional)</label>
+            <input id="fc-setup-cost" name="setup_cost" type="number" min="0" step="any"
+                   placeholder="optional">
+          </div>
+          <div class="fc-field">
+            <label for="fc-currency">Currency label</label>
+            <input id="fc-currency" name="currency" type="text" value="IDR" maxlength="12">
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="fc-actions">
+        <button id="fc-submit" type="submit">Estimate</button>
+      </div>
+    </form>
+
+    <div id="forecast-result" class="forecast-result" aria-live="polite"></div>
+  </section>
 
   <section class="empty" id="empty-state" hidden>
     <h2>No readings yet</h2>
@@ -616,9 +735,167 @@
     await selectDevice(devices[0].device_id);
   }
 
+  var FORECAST_PRICE_FIELDS = [
+    ["biomass_price_per_kg", "fc-biomass-price"],
+    ["electricity_price_per_kwh", "fc-electricity-price"],
+    ["power_w", "fc-power"],
+    ["setup_cost", "fc-setup-cost"]
+  ];
+
+  function fmtNumber(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return "n/a";
+    var abs = Math.abs(value);
+    if (abs >= 1000) return value.toFixed(0);
+    if (abs >= 10) return value.toFixed(1);
+    return value.toFixed(2);
+  }
+
+  function rangeText(range, unit) {
+    return "low " + fmtNumber(range.low) +
+      " / central " + fmtNumber(range.central) +
+      " / high " + fmtNumber(range.high) + " " + unit;
+  }
+
+  function moneyRangeText(range, currency) {
+    return "low " + fmtNumber(range.low) + " " + currency +
+      " / central " + fmtNumber(range.central) + " " + currency +
+      " / high " + fmtNumber(range.high) + " " + currency;
+  }
+
+  function addForecastLine(host, label, text) {
+    var line = document.createElement("p");
+    line.className = "fc-line";
+    var strong = document.createElement("strong");
+    strong.textContent = label + ": ";
+    line.append(strong, text);
+    host.append(line);
+  }
+
+  function showForecastMessage(message, className) {
+    var host = el("forecast-result");
+    host.replaceChildren();
+    var line = document.createElement("p");
+    line.className = className;
+    line.textContent = message;
+    host.append(line);
+  }
+
+  function renderForecast(payload) {
+    var host = el("forecast-result");
+    host.replaceChildren();
+
+    var heading = document.createElement("h3");
+    heading.textContent = payload.strain + " · " + payload.preset_name + " · " +
+      fmtNumber(payload.volume_l) + " L · " + fmtNumber(payload.days) + " days";
+    host.append(heading);
+
+    addForecastLine(host, "Dry biomass produced",
+      rangeText(payload.biomass_produced_g, "g"));
+    addForecastLine(host, "Start concentration",
+      fmtNumber(payload.biomass_start_g_per_l) + " g/L");
+    addForecastLine(host, "End concentration",
+      rangeText(payload.biomass_end_g_per_l, "g/L"));
+    addForecastLine(host, "CO₂ fixed (estimate)",
+      rangeText(payload.co2_fixed_g, "g CO₂"));
+
+    var money = payload.money;
+    if (money) {
+      var block = document.createElement("div");
+      block.className = "fc-money";
+      var title = document.createElement("h4");
+      title.textContent = "Money — your own price inputs, not market data";
+      block.append(title);
+      addForecastLine(block, "Revenue", moneyRangeText(money.revenue, money.currency));
+      addForecastLine(block, "Running cost (electricity)",
+        fmtNumber(money.running_cost) + " " + money.currency);
+      addForecastLine(block, "Setup cost",
+        fmtNumber(money.setup_cost) + " " + money.currency);
+      addForecastLine(block, "Net gain", moneyRangeText(money.net_gain, money.currency));
+      if (money.payback_days === null || money.payback_days === undefined) {
+        addForecastLine(block, "Payback", money.payback_note);
+      } else {
+        addForecastLine(block, "Payback",
+          fmtNumber(money.payback_days) + " days (" + money.payback_note + ")");
+      }
+      host.append(block);
+    } else {
+      var skipped = document.createElement("p");
+      skipped.className = "fc-line";
+      skipped.textContent =
+        "No prices were supplied, so revenue, running cost, and payback are skipped.";
+      host.append(skipped);
+    }
+
+    var notes = document.createElement("ul");
+    notes.className = "fc-notes";
+    (payload.notes || []).forEach(function (note) {
+      var item = document.createElement("li");
+      item.textContent = String(note);
+      notes.append(item);
+    });
+    host.append(notes);
+  }
+
+  async function submitForecast(event) {
+    event.preventDefault();
+    var button = el("fc-submit");
+
+    var params = new URLSearchParams();
+    params.set("strain", el("fc-strain").value);
+    params.set("volume_l", el("fc-volume").value);
+    params.set("days", el("fc-days").value);
+    FORECAST_PRICE_FIELDS.forEach(function (field) {
+      var value = el(field[1]).value.trim();
+      if (value !== "") params.set(field[0], value);
+    });
+    params.set("currency", el("fc-currency").value.trim() || "IDR");
+
+    button.disabled = true;
+    showForecastMessage("Estimating from the simulated growth model…", "fc-line");
+
+    var response;
+    try {
+      response = await fetch("/forecast?" + params.toString());
+    } catch (error) {
+      button.disabled = false;
+      showForecastMessage("Could not reach the server: " + error.message, "fc-error");
+      return;
+    }
+
+    if (!response.ok) {
+      var detail = "";
+      try {
+        var body = await response.json();
+        if (body && body.detail) detail = String(body.detail);
+      } catch (error) {
+        /* the error body was not JSON; fall back to the status code */
+      }
+      button.disabled = false;
+      showForecastMessage(
+        detail || ("The server answered with status " + response.status + "."),
+        "fc-error"
+      );
+      return;
+    }
+
+    var payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      button.disabled = false;
+      showForecastMessage(
+        "The server sent a response that is not valid JSON.", "fc-error");
+      return;
+    }
+
+    button.disabled = false;
+    renderForecast(payload);
+  }
+
   function init() {
     buildPanels();
     loadDevices();
+    el("forecast-form").addEventListener("submit", submitForecast);
   }
 
   if (document.readyState === "loading") {

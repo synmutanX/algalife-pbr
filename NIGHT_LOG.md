@@ -178,6 +178,39 @@
   from now, because the demo data is dated 2024. Chart.js is unpinned on the CDN. The
   dashboard has no authentication either.
 
+### Task 9 — Yield & economics calculator
+
+- Added `pbr/forecast.py`: `ForecastInput` (strain, volume in litres, days), `Prices`
+  (biomass price per kg, electricity price per kWh, average power W, setup cost,
+  currency label; no defaults), `SignedRange`, `MoneyForecast`, `Forecast.to_payload()`,
+  `format_forecast()`, a runtime-checkable `Forecaster` protocol, and
+  `MechanisticForecaster`.
+- Mechanistic forecast: runs `pbr.model.growth.simulate` three times with `mu_max`
+  scaled by 0.8 / 1.0 / 1.2 (seed 0, 1 h step); net dry biomass = (end - start
+  concentration) x volume, clamped at zero; CO2 range uses the 1.65 / 1.83 / 2.02 g
+  CO2 per g factors from `pbr.co2`. Both ranges are low <= central <= high. Every
+  payload carries `source="simulated"`.
+- Money block only when all four price/power/setup inputs are supplied: revenue =
+  produced g / 1000 x price per kg; running cost = W / 1000 x days x 24 x price per
+  kWh; net gain = revenue - running cost - setup cost; simple payback = setup cost /
+  ((central revenue - running cost) / days), none when daily net <= 0. Missing prices
+  give `money: null` plus a note; partial prices exit 1 in the CLI and 422 in the API.
+- Added `python -m pbr forecast --volume-l --days --strain [price flags] [--currency]
+  [--json]`, `GET /forecast` (volume <= 1,000,000 L, days <= 365), and a forecast form
+  plus result panel on the dashboard. Added `docs/yield-calculator.md`.
+- Files: `pbr/forecast.py`, `pbr/__main__.py`, `pbr/api.py`,
+  `pbr/dashboard/index.html`, `docs/yield-calculator.md`, `tests/test_forecast.py`,
+  `tests/test_cli.py`, `tests/test_api.py`, `tests/test_dashboard.py`.
+- Checks: `.venv/bin/python -m pytest -q` -> 291 passed; `.venv/bin/ruff check pbr
+  tests` -> clean; live `pbr serve`: `/forecast` 200 with valid JSON with and without
+  prices, partial prices 422 naming the missing parameters; dashboard rendered in a
+  headless browser with the form visible (not submitted there because the repo browser
+  rule is read-only); CLI text and `--json` checked with and without prices.
+- Uncertain: the 0.8-1.2x growth-rate band is a scenario band, not a confidence
+  interval (there is no measured variance); payback assumes the same batch repeats;
+  the forecast uses the growth model's biomass directly and does not read stored OD
+  readings or a calibration; the API limits are my choice.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -211,3 +244,10 @@
   actually passed to `pbr.series.device_series`; replacing
   `pbr.co2.PLACEHOLDER_CALIBRATION` (or passing a real `Calibration`) is enough. The PNG
   report has no calibration option yet, so it always uses the placeholder and says so.
+- Task 9: the low/high band is +/-20 % on `mu_max` only. If you want uncertainty from
+  temperature, light, or calibration instead, change `SCENARIO_MULTIPLIERS` or add a
+  second axis.
+- Task 9: there are no default prices, and partial price input is rejected rather than
+  computed partially. API limits: volume <= 1,000,000 L, days <= 365.
+- Task 9: payback is a repeat-batch calculation on central revenue and ignores labour,
+  consumables, depreciation, and financing. It is not financial advice.
