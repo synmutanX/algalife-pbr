@@ -72,7 +72,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   ordered low ≤ central ≤ high, that the money section is absent without prices, and the API
   endpoint returns valid JSON.
 
-- [ ] **Task 10 — Open hardware + calibration docs.**
+- [x] **Task 10 — Open hardware + calibration docs.**
   `hardware/BOM.md` (parts, quantity, approximate price in IDR marked "estimate, check locally"),
   `hardware/wiring.md` (Mermaid diagram), `hardware/assembly.md`,
   `docs/calibration-protocol.md` (blank, OD→dry-weight curve with 5+ dilutions,

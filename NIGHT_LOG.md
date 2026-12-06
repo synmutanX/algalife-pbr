@@ -211,6 +211,43 @@
   the forecast uses the growth model's biomass directly and does not read stored OD
   readings or a calibration; the API limits are my choice.
 
+### Task 10 — Open hardware + calibration docs
+
+- Added `hardware/BOM.md`: required electronics about Rp 553,000 (stated as about
+  550,000), optional SCD4x about 450,000, vessel/air about 115,000, calibration
+  consumables about 340,000. Every price column is marked "estimate, check locally";
+  lab balance/oven and tools are excluded.
+- Added `hardware/wiring.md`: Mermaid system map, pin table matching the firmware
+  (GPIO25 LED, GPIO34 OD, GPIO4 DS18B20, GPIO35 pH, GPIO21/22 I2C), power/ground
+  star, per-sensor circuit notes, optical path, and pre-power checks.
+- Added `hardware/assembly.md`: stages 0-9 with checkpoints, dry electrical checks,
+  water-only leak test, wet run, calibration, and maintenance.
+- Added `docs/calibration-protocol.md`: blank I0 with `pbr.od.average_blank`, a
+  five-level OD750-to-dry-weight dilution series with GF/C filters and a 0.1 mg
+  balance, dilution-correction rules, fit/acceptance checks, `pbr.co2.Calibration`
+  input, pH two-point plus third-buffer check, DS18B20 ice/warm-bath check, and
+  record sheets.
+- Added `docs/safety.md`: electricity + water, RCD/GFCI, pH chemicals, biological
+  and food safety, NIR eye safety, CO2/pressure, siting, batteries, emergency
+  response, and a pre-flight checklist.
+- Design correction during integration: the TIA non-inverting input is tied to GND
+  (0 V reference), the BPW34 anode goes to GND and its cathode to the inverting
+  input, and the LED series resistor is 10 kOhm. The earlier 1.65 V bias and 100 Ohm
+  drive would have halved the ADC range (OD limited to about 0.3) and saturated the
+  1 MOhm TIA. All five docs now agree; the firmware is unchanged and needs no
+  dark-count subtraction with the 0 V reference.
+- Files: `hardware/BOM.md`, `hardware/wiring.md`, `hardware/assembly.md`,
+  `docs/calibration-protocol.md`, `docs/safety.md`.
+- Checks: `.venv/bin/python -m pytest -q` -> 291 passed;
+  `.venv/bin/ruff check pbr tests` -> clean; all relative links resolve; BOM rows
+  sum to the stated subtotals; the Mermaid block was inspected; the first three
+  intro lines were checked in every file.
+- Uncertain: prices are rough 2026 Indonesia retail estimates, not checked with any
+  seller. The 10 kOhm LED drive and 1 MOhm TIA are a starting point, not a tested
+  combination: a builder must tune the resistor so the blank lands in 1500-3500
+  counts. The pH divider maps 5 V to 3.33 V, at the ESP32 pin limit; measure before
+  connecting. No physical hardware exists.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -251,3 +288,11 @@
   computed partially. API limits: volume <= 1,000,000 L, days <= 365.
 - Task 9: payback is a repeat-batch calculation on central revenue and ignores labour,
   consumables, depreciation, and financing. It is not financial advice.
+- Task 10: the docs use a 0 V TIA reference rather than the earlier 1.65 V bias so the
+  ADC keeps its full range. The firmware is unchanged; check the blank count and the
+  saturation behaviour on the first physical build before trusting OD.
+- Task 10: BOM prices are estimates only. No seller, shipping cost, or exchange rate
+  was checked.
+- Task 10: pH uses pH 4/7 buffers for neutral cultures and pH 7/10 for Spirulina,
+  with the remaining buffer as a third check. The PH-4502C trimpots are not part of
+  the calibration record; verify their setting before the two-point fit.
