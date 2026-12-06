@@ -12,12 +12,10 @@ import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
 
-SIMULATED = "simulated"
-MEASURED = "measured"
-Source = Literal["simulated", "measured"]
-SOURCES: tuple[str, ...] = (SIMULATED, MEASURED)
+from ..schema import MEASURED, SIMULATED, SOURCES, Source
+
+__all__ = ["MEASURED", "SIMULATED", "SOURCES", "Reading", "Sensor", "Source"]
 
 
 def _text(name: str, value: object) -> str:

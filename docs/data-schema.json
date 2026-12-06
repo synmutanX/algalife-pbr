@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One reading in the open PBR data format.\n\n``timestamp`` is normalised to UTC. ``source`` is required: a record\nwithout it is invalid, because readers must always be able to tell\nsimulated data from measured data.",
+  "properties": {
+    "timestamp": {
+      "description": "Reading time. Normalised to UTC; ISO 8601 when serialised.",
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "device_id": {
+      "description": "Identifier of the reactor or logger that produced the reading.",
+      "minLength": 1,
+      "title": "Device Id",
+      "type": "string"
+    },
+    "quantity": {
+      "description": "Physical quantity, e.g. optical_density, temperature, ph, light, co2_ppm.",
+      "minLength": 1,
+      "title": "Quantity",
+      "type": "string"
+    },
+    "value": {
+      "description": "Numeric value in the unit given by the unit field.",
+      "title": "Value",
+      "type": "number"
+    },
+    "unit": {
+      "description": "Unit label, e.g. OD750, °C, pH, µmol m-2 s-1, ppm.",
+      "minLength": 1,
+      "title": "Unit",
+      "type": "string"
+    },
+    "source": {
+      "description": "Provenance: simulated (from pbr.model) or measured (from hardware). Required; there is no default.",
+      "enum": [
+        "simulated",
+        "measured"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "calibration_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Identifier of the calibration used, or null when the quantity was not calibrated.",
+      "title": "Calibration Id"
+    },
+    "firmware_version": {
+      "description": "Firmware or simulator version that produced the reading. For simulated data this identifies the simulator, not a device.",
+      "minLength": 1,
+      "title": "Firmware Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "timestamp",
+    "device_id",
+    "quantity",
+    "value",
+    "unit",
+    "source",
+    "firmware_version"
+  ],
+  "title": "PBR reading",
+  "type": "object"
+}

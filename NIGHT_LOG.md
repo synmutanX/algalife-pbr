@@ -66,9 +66,37 @@
   strings, not UCUM; Task 5's schema should reuse them verbatim. The firmware posts a
   single record per request, so Task 6's `POST /readings` must accept single records.
 
+### Task 5 — Open data schema and storage
+
+- Added `pbr/schema.py`: `ReadingRecord` pydantic model with the eight fields from
+  AGENTS.md, required `source`, UTC-normalised ISO 8601 timestamps, finite values,
+  non-blank text, and rejected unknown fields. The canonical source constants
+  (`simulated`, `measured`) now live here; `pbr/sensors/base.py` imports them.
+- Added `pbr/storage.py`: SQLite `readings` table with a source check and indexes;
+  `insert`/`insert_many`, `count`, filtered `query` (device, quantity, inclusive time
+  range, limit), `export_json`/`export_csv`, `import_json`/`import_csv`, and context
+  manager support including `":memory:"`.
+- Added generated `docs/data-schema.json` (JSON Schema draft 2020-12) and
+  `docs/data-schema.md` (field table, JSON and CSV examples, SQLite layout, and why
+  `source` is mandatory).
+- Added `tests/test_schema.py` and `tests/test_storage.py`: missing/unknown source
+  rejected, UTC normalisation, finite values, blank text, extra fields, JSON and CSV
+  round trips, query filters, and a check that the published JSON Schema matches the
+  model.
+- Checks: `.venv/bin/python -m pytest -q` → 137 passed;
+  `.venv/bin/ruff check pbr tests` → clean; the docs example ran successfully.
+- Uncertain: `firmware_version` is required for simulated records too (AGENTS.md marks
+  only `calibration_id` as nullable); tests use `sim-0.1.0`. JSON export is a bare
+  array and CSV import requires all eight columns but ignores extras.
+
 ## Decisions for Sofyan
 
 - Task 3: the OD750-to-biomass factor (2.5 OD units per g/L) in both presets is a
   placeholder. Task 7's calibration should replace it when it exists.
 - Task 3: the 7-day Spirulina demo does not reach the plateau (about day 18). Say if
   you prefer faster illustrative growth for the demo.
+- Task 5: `firmware_version` is mandatory for every record, including simulated ones.
+  Simulated records should carry a simulator version such as `sim-0.1.0`. If you prefer
+  simulated records to omit it, the schema must change before the API is built.
+- Task 5: JSON exports are a bare array of reading objects; CSV exports use the fixed
+  eight-column header in `pbr.storage.FIELDS`. Extra CSV columns are ignored on import.

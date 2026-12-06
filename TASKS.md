@@ -30,7 +30,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Add `firmware/esp32_micropython/main.py` stub that posts readings to the API (also UNTESTED).
   Done when: simulated sensors pass tests and stubs import without hardware present.
 
-- [ ] **Task 5 — Open data schema + storage.**
+- [x] **Task 5 — Open data schema + storage.**
   `pbr/schema.py` (pydantic model of one reading), `docs/data-schema.json` (JSON Schema),
   `docs/data-schema.md`, `pbr/storage.py` (SQLite: insert, query by device/quantity/time,
   export CSV and JSON).
