@@ -3,8 +3,9 @@
 An open, low-cost, portable photobioreactor for growing microalgae on rooftops and in small spaces.
 
 AlgaLife PBR is a community-owned photobioreactor project for rooftops, schools, and small
-cooperatives in Indonesia. It grows Spirulina or Chlorella in a small culture volume and logs
-the conditions that matter for growth: light, temperature, pH, optical density, and CO2.
+cooperatives in Indonesia. It is designed to grow Spirulina or Chlorella in a small culture
+volume and to log the conditions that matter for growth: light, temperature, pH, optical
+density, and CO2.
 The data format is open and documented, so a household, a class, or a cooperative can keep its
 own records and check them, including an estimate of how much CO2 the culture fixed. The design
 uses cheap, easy-to-find parts so that a reactor can be built and repaired locally.
@@ -15,12 +16,12 @@ The screenshot above shows the dashboard after the quickstart run. Its data is s
 
 ## Status
 
-Simulation and hardware design are done; the hardware build is next. No physical reactor has
-been built or tested, and every reading in this repository is simulated model output. Each
-simulated record says so through `source="simulated"`, and the dashboard shows a red
+The simulation and a reference hardware design are in place; the hardware build is next. No
+physical reactor has been built or tested, and every reading in this repository is simulated.
+Each simulated record says so through `source="simulated"`, and the dashboard shows a red
 **SIMULATED DATA** banner. The OD to biomass calibration is a placeholder, 0.4 g/L per OD750
-unit, until a dilution series is done on a real device. Treat all numbers here as illustrative
-model output, not as facts about a real culture.
+unit, until a dilution series is done on a real device. Treat every simulated reading and
+model result here as illustrative, not as a fact about a real culture.
 
 ## Quickstart
 
@@ -65,12 +66,13 @@ curl http://127.0.0.1:8000/export.csv
 - **SQLite storage.** Readings live in a local SQLite file, with JSON and CSV import/export.
 - **API and dashboard.** The local FastAPI server exposes `GET /health`, `POST /readings`,
   `GET /readings`, `GET /devices`, `GET /export.csv`, `GET /forecast`, and
-  `GET /api/device/{id}/series`. The dashboard is served at `/`.
+  `GET /api/device/{device_id}/series`. The dashboard is served at `/`.
 - **CSV export.** `GET /export.csv` returns the stored readings as CSV, so they can be opened
   in a spreadsheet or checked with other tools.
-- **CO2 estimate.** The estimate assumes 1.83 g CO2 fixed per gram of dry biomass as the
-  central value, with a range of 1.65 to 2.02 g/g from a 45 to 55 percent carbon content
-  (Chisti, 2007). It is an estimate with a range, not a certified carbon credit.
+- **CO2 estimate.** The central value is 1.83 g CO2 fixed per gram of dry biomass
+  (Chisti, Y. (2007) Biodiesel from microalgae, Biotechnology Advances 25:294-306). The
+  1.65 to 2.02 g/g range comes from an assumed 45 to 55 percent carbon content. It is an
+  estimate with a range, not a certified carbon credit.
 - **Forecast calculator.** `python -m pbr forecast` estimates biomass, CO2, and money for a
   planned run. Biomass price, electricity price, power draw, and setup cost are user inputs
   with no defaults. It is not financial advice.
@@ -79,13 +81,13 @@ curl http://127.0.0.1:8000/export.csv
 
 - **Optical density** uses Beer-Lambert, `OD = log10(I0 / I)`, with `I0` from a blank and `I`
   from the culture. See [docs/optical-density.md](docs/optical-density.md).
-- **Growth** follows a logistic curve with light, temperature, and pH factors, so the simulator
-  reacts to its environment instead of drawing random numbers. See
+- **Growth** follows a logistic curve with light, temperature, and pH factors, so the growth
+  trajectory reacts to its environment instead of drawing random numbers. See
   [docs/growth-model.md](docs/growth-model.md).
 - **CO2 fixed** comes from the estimated change in dry biomass, converted with a carbon
   fraction. See [docs/co2-method.md](docs/co2-method.md). The OD to biomass step uses a
   placeholder calibration of 0.4 g/L per OD750 unit, marked `is_placeholder: true`; it must be
-  replaced after a dilution series on the real device.
+  replaced after a dilution series on a real device.
 
 ## Folder map
 
@@ -156,12 +158,13 @@ BOM prices are rough estimates, so check them locally.
 ## Ringkasan (Bahasa Indonesia)
 
 AlgaLife PBR adalah photobioreactor murah dan portabel untuk menanam mikroalga (Spirulina atau
-Chlorella) di atap, sekolah, dan koperasi kecil di Indonesia. Alat ini dimiliki bersama oleh
-komunitas dan mencatat kondisi pertumbuhan seperti suhu, pH, cahaya, dan optical density.
+Chlorella) di atap, sekolah, dan koperasi kecil di Indonesia. Alat ini dirancang untuk dimiliki
+bersama oleh komunitas dan untuk mencatat kondisi pertumbuhan seperti suhu, pH, cahaya, dan
+optical density.
 Data disimpan dalam format terbuka, jadi rumah tangga bisa memiliki dan memeriksa datanya
 sendiri, termasuk perkiraan CO2 yang terikat. Saat ini proyek masih di tahap simulasi dan
-desain hardware; belum ada reaktor fisik yang dibangun atau diuji. Semua angka di repositori
-ini adalah keluaran model simulasi, dan setiap catatan simulasi ditandai
+desain hardware; belum ada reaktor fisik yang dibangun atau diuji. Semua catatan pengukuran
+di repositori ini adalah data simulasi, dan setiap catatan simulasi ditandai
 `source="simulated"`. Cara menjalankan dengan cepat, dari folder repo: (1) buat virtualenv dan
 pasang paket, (2) jalankan simulasi 7 hari, (3) jalankan server. Setelah itu buka
 http://127.0.0.1:8000/ di browser, dan tekan Ctrl+C untuk berhenti. Format data terbuka punya

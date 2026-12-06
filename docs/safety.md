@@ -48,7 +48,7 @@ Do these checks before you connect a new board and before you power up a changed
 | Rail | Used by | Check before connecting |
 | --- | --- | --- |
 | 5 V | USB input, PH-4502C VCC | Measure at the board input. Never connect 5 V to an ESP32 GPIO. |
-| 3.3 V | ESP32, DS18B20, SCD4x, LED anode | Measure at the ESP32 3V3 pin. |
+| 3.3 V | ESP32, MCP6002, DS18B20, SCD4x, LED anode | Measure at the ESP32 3V3 pin. |
 | Divided pH signal | PH-4502C output → divider → GPIO35 | Must be 3.3 V or less at GPIO35. |
 
 The full pin list and the expected readings are in [wiring](../hardware/wiring.md). For the pH two-point procedure and the OD blank procedure, follow [the calibration protocol](calibration-protocol.md). A calibration is not a safety check, but it does force you to confirm the wiring and the signal range.
@@ -83,11 +83,11 @@ This is a design reference, not a food-production system. A green culture is not
 - **Do not feed biomass to animals** without appropriate testing and veterinary advice.
 - **If the culture smells bad, changes colour unexpectedly, or develops a surface film,** stop using it. Discard it according to local rules and clean the vessel.
 
-See [assembly](../hardware/assembly.md) for the vessel and wetted materials in the reference build.
+See [assembly](../hardware/assembly.md) for the vessel and enclosure steps.
 
 ## 6. Optical
 
-The optical density sensor uses a 750 nm near-infrared LED and a BPW34 photodiode. The LED in this design is a low-power 5 mm part. Near-infrared light is invisible, and at high power it can injure the eye before you feel pain. Even this low-power LED should never be stared into.
+The optical density sensor uses a 750 nm near-infrared LED and a BPW34 photodiode. The LED in this design is a low-power 5 mm part. Near-infrared light is mostly invisible, and at high power it can injure the eye before you feel pain. Even this low-power LED should never be stared into.
 
 - **Do not stare into the LED** and do not point it at anyone's eyes.
 - **Use the light-tight holder.** The 1 cm sample holder in this design is black and should be closed during a reading. This keeps stray light out and keeps the beam contained.
@@ -102,14 +102,14 @@ The optional SCD40/SCD41 sensor is a monitor. It is not a safety device.
 - **Do not rely on the CO2 sensor to protect people.** It does not replace ventilation, a calibrated CO2 alarm, or safe working practices. It reports the air at the sensor, not the air everywhere in the room.
 - **Do not use a CO2 cylinder without a regulator, ventilation, and leak checks.** A cylinder is high-pressure equipment. Secure it upright, use a CO2-rated regulator and tubing, and check for leaks with soap solution or a leak detector. Never use oil or grease on a CO2 fitting.
 - **Ventilate the space.** CO2 is heavier than air and can collect in low areas. A small, closed room is not a safe place to release CO2.
-- **Do not pressurize a plastic vessel.** The reference design is an open, low-pressure vessel. Do not seal it and do not connect it to a pressurised gas line without a proper relief system.
+- **Do not pressurize a plastic vessel.** The reference design is a vented, low-pressure vessel. Do not seal it and do not connect it to a pressurised gas line without a proper relief system.
 - **Keep the air pump exhaust clear.** Do not block the outlet or put the pump in a closed box. Keep the pump dry and above the water line.
 - **Do not seal the vessel airtight.** Gas must be able to escape. If a check valve is used, fit it in the correct direction and check that it does not block the vent.
 - **Keep the CO2 sensor dry.** Condensation and splashes can damage it and give false readings.
 
 ## 8. Siting and structure
 
-A full 5 L vessel weighs about 5 kg, plus the vessel, frame, and water in the tray. The roof, shelf, or table must carry that load safely, including when the vessel is bumped or the wind pushes on it.
+A full 5 L vessel holds about 5 kg of water, plus the vessel itself and any support or spill tray you add. The roof, shelf, or table must carry that load safely, including when the vessel is bumped or the wind pushes on it.
 
 - **Check the roof or shelf load.** If you are not sure it can carry the weight, ask a structural engineer or do not put the reactor there.
 - **Plan for wind and UV.** Use a stable frame, UV-resistant ties, and a windbreak if needed. Inspect plastic parts for cracking and fading.
@@ -120,7 +120,7 @@ A full 5 L vessel weighs about 5 kg, plus the vessel, frame, and water in the tr
 - **Keep power above the water and out of the weather.** The enclosure and all mains connections should be above the highest water level and under cover.
 - **Check the mounting and weight regularly.** Look for loose bolts, corrosion, cracked plastic, and sagging shelves.
 
-See [assembly](../hardware/assembly.md) for the reference frame, vessel, and containment layout.
+See [assembly](../hardware/assembly.md) for the vessel and enclosure steps.
 
 ## 9. Batteries (only if used)
 

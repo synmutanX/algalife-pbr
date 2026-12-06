@@ -6,7 +6,7 @@
 
 This page lists the parts for one 5 L bench reactor. It is a **reference parts list**, not a kit. There is no bag of parts, no printed circuit board, and no promise that every part fits together out of the box. The build is described in [assembly.md](assembly.md), and the connections are in [wiring.md](wiring.md).
 
-Prices are rough retail guesses for Indonesia in 2026, in Indonesian rupiah (IDR). Every price column is headed **estimate, check locally** because shop prices, shipping, and the exchange rate change. **These are not quotes.** Check with a local shop before you plan a budget.
+Prices are rough retail guesses for Indonesia in 2026, in Indonesian rupiah (IDR). Every parts price column is headed **estimate, check locally** because shop prices, shipping, and the exchange rate change. **These are not quotes.** Check with a local shop before you plan a budget.
 
 No parts have been ordered, no reactor has been built, and no price has been checked with a seller. The totals below are arithmetic on estimates, not receipts.
 Prices are for the quantity shown, not per piece.
@@ -57,7 +57,7 @@ This is the reactor itself. Use what you already have where you can. If the alga
 | Small aquarium air pump | 1 | 45,000 | For mixing and a little CO2 from the air. This is not a CO2 enrichment system. |
 | Air stone | 1 | 10,000 | Fine bubbles mix the culture. |
 | Air tubing | 1 | 10,000 | Silicone or aquarium air line, long enough to reach the vessel. |
-| Check valve | 1 | 10,000 | Optional. Stops water siphoning back into the pump when the pump stops. |
+| Check valve | 1 | 10,000 | Optional; included in the subtotal below. Stops water siphoning back into the pump when the pump stops. |
 | **Subtotal, vessel and air** | | **about 115,000** | Only if you do not already have a jar, pump, and tubing. |
 
 ## Calibration consumables
@@ -80,7 +80,7 @@ Dry weight needs a balance and a drying oven. These are usually borrowed from a 
 
 | Part | Quantity | Approx. price (IDR) — estimate, check locally | Notes |
 | --- | --- | --- | --- |
-| Balance, 0.001 g resolution or better | 1 | not counted — borrow or ask for a quote | Needed for dry weight. The calibration protocol assumes a 0.1 mg balance; a 0.001 g balance is the minimum, and it adds uncertainty. If you buy one, get a local quote; prices vary widely. |
+| Balance, 0.001 g resolution or better | 1 | not counted — borrow or ask for a quote | Needed for dry weight. The calibration protocol assumes a 0.1 mg balance; a 0.001 g (1 mg) balance is the least precise acceptable, and it adds uncertainty. If you buy one, get a local quote; prices vary widely. |
 | Drying oven | 1 | not counted — borrow or ask for a quote | Temperature and time are set by the calibration protocol. If you buy one, get a local quote. |
 
 ## Tools not counted
@@ -109,7 +109,7 @@ The headline figure is about **Rp 550,000** for the required electronics. The op
 
 Adding the optional CO2 sensor and the vessel and air parts brings the hardware to roughly **Rp 1,100,000** before calibration consumables, shipping, tools, and lab equipment. Calibration consumables add roughly **Rp 340,000** when you are ready to calibrate. These are rough sums of rough estimates, not quotes.
 
-The totals exclude:
+The hardware totals exclude:
 
 - shipping, import duty, and taxes;
 - tools and test gear;

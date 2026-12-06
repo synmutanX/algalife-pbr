@@ -4,7 +4,7 @@ The forecast is built from the **illustrative** logistic growth model in
 :mod:`pbr.model.growth`. A low/central/high band comes from scaling the
 maximum specific growth rate by :data:`SCENARIO_MULTIPLIERS`.
 
-Every number is simulated model output (``source="simulated"``). Nothing here
+Every model number is simulated output (``source="simulated"``). Nothing here
 is a measurement from a real reactor, and the money section is an estimate, not
 financial advice. Prices are always user inputs: no market price is assumed.
 """
@@ -31,8 +31,13 @@ SCENARIO_MULTIPLIERS: tuple[float, float, float] = (0.8, 1.0, 1.2)
 _HOURS_PER_DAY = 24.0
 
 _SIMULATED_NOTE = (
-    "Every number comes from the illustrative growth model; it is simulated output, "
-    "not real-world data."
+    "Biomass and CO2 are simulated output from the illustrative growth model, not "
+    "measurements from a real reactor. Money figures, when prices are supplied, "
+    "apply your own prices to that simulated biomass."
+)
+_SCENARIO_NOTE = (
+    "Low/central/high is a scenario band from varying the preset maximum growth rate; "
+    "it is not a confidence interval."
 )
 _ESTIMATE_NOTE = "Results are estimates, not financial advice."
 _CO2_NOTE = "CO2 fixed is an estimate with a range, not a carbon credit."
@@ -181,7 +186,11 @@ class MoneyForecast:
 
 @dataclass(frozen=True)
 class Forecast:
-    """The answer for one planned run. All numbers are simulated estimates."""
+    """The answer for one planned run.
+
+    Biomass and CO2 are simulated estimates; money values, when prices are
+    supplied, apply user prices to that simulated output.
+    """
 
     strain: str
     preset_name: str
@@ -335,7 +344,7 @@ class MechanisticForecaster:
             biomass_produced.high * CO2_PER_BIOMASS_HIGH,
         )
 
-        notes = [_SIMULATED_NOTE, _CO2_NOTE, _ESTIMATE_NOTE]
+        notes = [_SIMULATED_NOTE, _SCENARIO_NOTE, _CO2_NOTE, _ESTIMATE_NOTE]
         if prices is None:
             notes.append(_NO_PRICES_NOTE)
         else:
@@ -393,8 +402,8 @@ def format_forecast(forecast: Forecast) -> str:
                     f"  Revenue: {money.revenue.central:.2f} "
                     f"(low {money.revenue.low:.2f}, high {money.revenue.high:.2f})"
                 ),
-                f"  Running cost: {money.running_cost:.2f}",
-                f"  Setup cost: {money.setup_cost:.2f}",
+                f"  Running cost (electricity): {money.running_cost:.2f}",
+                f"  Setup cost (one-off): {money.setup_cost:.2f}",
                 (
                     f"  Net gain: {money.net_gain.central:.2f} "
                     f"(low {money.net_gain.low:.2f}, high {money.net_gain.high:.2f})"
@@ -402,7 +411,7 @@ def format_forecast(forecast: Forecast) -> str:
             ]
         )
         if money.payback_days is None:
-            lines.append("  Payback: not reached (see note)")
+            lines.append("  Payback: not calculated (see note)")
         else:
             lines.append(f"  Payback: {money.payback_days:.1f} days")
         lines.append(f"  Note: {money.payback_note}")

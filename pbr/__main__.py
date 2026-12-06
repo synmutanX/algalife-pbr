@@ -103,8 +103,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve_parser = subparsers.add_parser(
         "serve",
-        help="serve the ingestion API",
-        description="Run the FastAPI ingestion API with uvicorn.",
+        help="serve the local API and dashboard",
+        description="Run the FastAPI API and dashboard with uvicorn.",
     )
     serve_parser.add_argument(
         "--host",
@@ -166,7 +166,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Estimate biomass production, CO2 fixed, and, when prices are "
             "given, revenue, running cost, and simple payback for one reactor. "
-            "Every number is simulated model output."
+            "Biomass and CO2 are simulated model output; money uses your prices."
         ),
     )
     forecast_parser.add_argument(

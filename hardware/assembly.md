@@ -107,7 +107,7 @@ Do these with the sensors connected but **no water in the reactor and no water i
 
 ### a. Blank medium gives OD near 0
 
-Put blank medium in the optical holder. Close the lid. Restart the ESP32 so the firmware records the blank. With the same medium still in the holder, the OD reading should be near 0. If it is far from 0, check that the holder did not move, the LED is on, and the lid is closed.
+Put blank medium in the optical holder. Close the lid. Restart the ESP32 so the firmware records the blank. With the same medium still in the holder, the OD reading should be near 0. If it is far from 0, check that the holder did not move, the LED is on, and the lid is closed. If the firmware reports that the sample is brighter than the blank, retake the blank and check for bubbles or a moved holder.
 
 ### b. Blocked photodiode gives a high OD or an out-of-range value
 
@@ -173,7 +173,7 @@ Do this **before** adding culture. Use water only.
 3. Put blank medium in the optical holder, close the lid, and power up the ESP32. This records the blank.
 4. Swap in a sample from the reactor. Do not restart the board; the stored blank stays in use.
 5. Record the device id, firmware version, calibration id if one exists, and start time in a notebook or log.
-6. Watch the first readings. Check that OD changes when you swap blank for culture, that temperature is plausible, and that pH is plausible. If the culture is dense, dilute the sample; the trustworthy range is roughly OD < 1 for the 1 cm path (see [wiring.md](wiring.md)).
+6. Watch the first readings. Check that OD changes when you swap blank for culture, that temperature is plausible, and that pH is plausible. If the culture is dense, dilute the sample; the trustworthy range is roughly OD < 1 for the 1 cm path (see [the calibration protocol](../docs/calibration-protocol.md)).
 7. Replace the sample in the holder on your schedule. Do not leave a culture sample in the holder for hours; it can evaporate, settle, or grow on the windows.
 8. Check the enclosure for water and condensation after the first day.
 

@@ -43,6 +43,7 @@ PH_OFFSET_PH = None
 # SCD4x commands from the Sensirion interface description.
 SCD4X_STOP_PERIODIC_MEASUREMENT = 0x3F86
 SCD4X_START_PERIODIC_MEASUREMENT = 0x21B1
+SCD4X_READ_MEASUREMENT = 0xEC05
 
 
 def timestamp_utc():
@@ -143,7 +144,12 @@ def measure_blank_counts():
 
 
 def read_photodiode_od(blank_counts):
-    """Measure the culture and return OD750 = log10(I0 / I)."""
+    """Measure the culture and return OD750 = log10(I0 / I).
+
+    Raises:
+        RuntimeError: if the detector sees no light or the sample is brighter
+            than the blank, so no OD is recorded.
+    """
     import math
 
     from machine import ADC, Pin
@@ -159,9 +165,8 @@ def read_photodiode_od(blank_counts):
         led.value(0)
     if sample_counts <= 0:
         raise RuntimeError("sample intensity is zero; check the LED and photodiode")
-    if sample_counts >= blank_counts:
-        print("WARNING: sample is brighter than the blank; retake the blank")
-        return 0.0
+    if sample_counts > blank_counts:
+        raise RuntimeError("sample is brighter than the blank; retake the blank")
     return math.log10(blank_counts / sample_counts)
 
 
@@ -170,7 +175,7 @@ def read_analog_ph():
     from machine import ADC, Pin
 
     if PH_SLOPE_PH_PER_COUNT is None or PH_OFFSET_PH is None:
-        print("WARNING: analog pH calibration is an unset placeholder; skipping pH")
+        print("WARNING: analog pH calibration is not set; skipping pH")
         raise RuntimeError("pH calibration is not set; run a two-point calibration")
     adc = ADC(Pin(PH_ADC_PIN))
     adc.atten(ADC.ATTN_11DB)
@@ -202,10 +207,16 @@ def read_scd4x_co2():
     from machine import I2C, Pin
 
     i2c = I2C(0, sda=Pin(I2C_SDA_PIN), scl=Pin(I2C_SCL_PIN), freq=100000)
-    _scd4x_command(i2c, SCD4X_STOP_PERIODIC_MEASUREMENT)
+    try:
+        _scd4x_command(i2c, SCD4X_STOP_PERIODIC_MEASUREMENT)
+    except OSError:
+        # The sensor may already be idle; stopping is best-effort.
+        pass
     time.sleep_ms(500)
     _scd4x_command(i2c, SCD4X_START_PERIODIC_MEASUREMENT)
     time.sleep(5)  # first periodic result is available after about 5 s.
+    _scd4x_command(i2c, SCD4X_READ_MEASUREMENT)
+    time.sleep_ms(1)  # the read-measurement command needs about 1 ms.
     data = i2c.readfrom(SCD4X_I2C_ADDRESS, 9)  # CO2, temperature, humidity words.
     if _crc8(data[0:2]) != data[2]:
         raise OSError("SCD4x CO2 CRC mismatch")

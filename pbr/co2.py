@@ -8,10 +8,10 @@ The pipeline is:
 3. multiply by a carbon fraction and by 44/12 (CO2 per carbon) to get grams
    of CO2 fixed.
 
-The carbon fractions are assumptions: 45-55 % of dry microalgal biomass, with
-50 % as the central value. The result is an **estimate with a range**, not a
-measurement and not a certified carbon credit. The default OD-to-biomass
-calibration is a placeholder and warns when used.
+The carbon fractions are assumptions: dry microalgal biomass is assumed to
+contain 45-55 % carbon, with 50 % as the central value. The result is an
+**estimate with a range**, not a measurement and not a certified carbon credit.
+The default OD-to-biomass calibration is a placeholder and warns when used.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from .model.growth import PLACEHOLDER_OD_PER_BIOMASS
 
 # Carbon content of dry microalgal biomass as a fraction of dry weight.
-# 50 % is the central assumption; 45-55 % gives the reported range.
+# 50 % is the central assumption; 45-55 % gives the low-high range.
 CARBON_FRACTION_LOW = 0.45
 CARBON_FRACTION_CENTRAL = 0.50
 CARBON_FRACTION_HIGH = 0.55
@@ -127,8 +127,8 @@ class CO2Estimate:
 
     Per-litre amounts are always present. Total amounts (``*_g``) are present
     only when a culture volume was supplied. ``biomass_decreased`` is true when
-    the last reading is below the first; the CO2 fields are then zero because a
-    net loss cannot be used to estimate fixation.
+    the calibrated dry biomass at the last reading is below the first; the CO2
+    fields are then zero because a net loss cannot be used to estimate fixation.
     """
 
     od_start: float
@@ -166,6 +166,7 @@ def biomass_from_od(
 
     Warns with :class:`PlaceholderCalibrationWarning` when ``calibration`` is
     marked as a placeholder.
+    The result is clamped at zero, because dry weight cannot be negative.
 
     Raises:
         ValueError: if the OD is negative or not a finite number.
@@ -177,7 +178,7 @@ def biomass_from_od(
 
 
 def co2_from_biomass(dry_biomass_g: float) -> EstimateRange:
-    """Grams of CO2 fixed per gram of dry biomass produced, as a range.
+    """Grams of CO2 fixed for a given dry biomass mass, as a range.
 
     The central value uses 50 % carbon content (about 1.83 g CO2 per g dry
     biomass); the low and high values use 45 % and 55 %.

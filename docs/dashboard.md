@@ -1,6 +1,6 @@
 # Dashboard and reports
 
-**What this is:** how to look at the reactor's data — the live dashboard served by the
+**What this is:** how to look at a run's data — the live dashboard served by the
 API, and the PNG reports written by `python -m pbr report`.
 **Who it is for:** anyone checking a run, and anyone who wants a picture to share.
 
@@ -11,13 +11,13 @@ and every report keep that label visible:
 
 - The dashboard shows a fixed red banner **SIMULATED DATA** whenever the selected device
   has any simulated reading. It also labels data mixed from both sources as
-  `simulated + measured` instead of quietly treating it as measured.
+  `simulated + measured (mixed)` instead of quietly treating it as measured.
 - Every report figure has a provenance box: **SIMULATED DATA — not measured** for
-  simulated runs, and a `measured data` note for real readings. A device with both kinds
+  simulated runs, and a **Measured data** note for real readings. A device with both kinds
   is labelled as mixed.
-- The CO2 panel is always an **estimate** from the OD→biomass calibration. The shipped
-  calibration is a placeholder marked `is_placeholder: true`, and the footer of the page
-  and of every figure says so.
+- The CO2 panel shows an **estimate** from the OD→biomass calibration whenever there are
+  at least two OD readings. The shipped calibration is a placeholder marked
+  `is_placeholder: true`, and the footer of the page and of every figure says so.
 
 Never present a simulated chart as evidence about a real reactor. It shows what the
 model does, nothing more.
@@ -63,7 +63,8 @@ under the CO2 panel.
 python -m pbr report --db pbr.db --out docs/img/
 ```
 
-Writes one image per device, named `<device_id>-timeseries.png`. Options:
+Writes one image per device, named `<device_id>-timeseries.png` (the device id is sanitised
+for the file system, and a numeric suffix avoids collisions). Options:
 
 | Option | Meaning |
 | --- | --- |

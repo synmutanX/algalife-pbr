@@ -1,8 +1,8 @@
-"""UNTESTED ON HARDWARE: hardware sensor drivers for a real AlgaLife reactor.
+"""UNTESTED ON HARDWARE: hardware sensor drivers for AlgaLife PBR.
 
 Each driver subclasses :class:`pbr.sensors.base.Sensor`, sets
 ``source = MEASURED``, and stores its wiring/calibration configuration. All of
-them are stubs tonight: ``read()`` raises ``NotImplementedError`` until the
+them are stubs: ``read()`` raises ``NotImplementedError`` until the
 circuit exists, is calibrated, and is tested on a physical device.
 
 Importing this package is safe on any machine because no driver imports a

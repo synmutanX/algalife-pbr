@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "One reading in the open PBR data format.\n\n``timestamp`` is normalised to UTC. ``source`` is required: a record\nwithout it is invalid, because readers must always be able to tell\nsimulated data from measured data.",
+  "description": "One reading in the open PBR data format.\n\n``timestamp`` is normalised to UTC. ``source`` is required: a record\nwithout it is invalid, so every record declares whether it is simulated\nor measured.",
   "properties": {
     "timestamp": {
       "description": "Reading time. Normalised to UTC; ISO 8601 when serialised.",

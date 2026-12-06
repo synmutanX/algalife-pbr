@@ -92,7 +92,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Done when: following the README quickstart from a fresh shell actually works (test it),
   and `ruff check .` passes on `pbr/` and `tests/`.
 
-- [ ] **Task 12 — Self-review.**
+- [x] **Task 12 — Self-review.**
   Re-read every new file. Remove any claim of real-world testing, any invented number
   presented as measured, any citation not allowed by AGENTS.md. Run the full test suite and
   the quickstart again. Fix what you find.

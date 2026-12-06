@@ -1,7 +1,7 @@
 """UNTESTED ON HARDWARE: analog pH probe driver.
 
 An analog pH probe with a signal-conditioning board feeds an ADC pin. The ADC
-counts are converted to pH with a linear calibration.
+counts will be converted to pH with a linear calibration.
 
 ``slope`` and ``offset`` are two-point calibration **inputs, not defaults**.
 Measure two buffers of known pH (for example pH 4.0 and pH 7.0), fit the line,

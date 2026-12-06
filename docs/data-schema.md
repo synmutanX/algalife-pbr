@@ -15,13 +15,13 @@ The format is long and tidy: one row is one reading of one quantity at one time.
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `timestamp` | string | yes | Reading time in ISO 8601. Stored and exported as UTC with a `Z` suffix, e.g. `2026-01-01T00:00:00Z`. Naive timestamps are rejected. |
+| `timestamp` | string | yes | Reading time in ISO 8601, always UTC with a `Z` suffix, e.g. `2026-01-01T00:00:00Z`. Naive timestamps are rejected. |
 | `device_id` | string | yes | Name of the reactor or logger, e.g. `demo-01`. |
-| `quantity` | string | yes | What was measured, e.g. `optical_density`, `temperature`, `ph`, `light`, `co2_ppm`. |
+| `quantity` | string | yes | Physical quantity, e.g. `optical_density`, `temperature`, `ph`, `light`, `co2_ppm`. |
 | `value` | number | yes | The number itself. It must be finite; `NaN` and infinity are rejected. |
 | `unit` | string | yes | Unit label, e.g. `OD750`, `°C`, `pH`, `µmol m-2 s-1`, `ppm`. |
 | `source` | string | yes | `simulated` or `measured`. The field has no default. |
-| `calibration_id` | string or null | no | Name of the calibration used, or null when the quantity was not calibrated. |
+| `calibration_id` | string or null | no | Identifier of the calibration used, or null when the quantity was not calibrated. |
 | `firmware_version` | string | yes | Firmware or simulator version that produced the reading. |
 
 Unknown fields are rejected. New quantities do not need a schema change: add a record
@@ -32,21 +32,26 @@ label for the same quantity within a device so charts and comparisons stay hones
 
 ## `source` is not optional
 
-The `source` field is what makes the data checkable:
+The `source` field records the declared provenance of each value:
 
 - `source = "simulated"` means the value came from `pbr.model`, the illustrative
   growth simulator. It is not a measurement of a real culture.
 - `source = "measured"` means the value came from a physical sensor.
 
-A record without `source` is invalid and is rejected at every entry point (model,
-JSON import, CSV import, and SQLite insert). This is deliberate: a reader must never
-have to guess whether a number came from a real reactor.
+A record without `source` is invalid and is rejected at every entry point (model
+validation, JSON import, CSV import, and the SQLite `CHECK` constraint). This is
+deliberate: a reader must not have to guess whether a number is declared
+simulated or measured.
 
-No hardware has been built or tested in this repository yet, so this repository does
-not contain measured records. Any example or demo record here is simulated.
+No hardware has been built or tested for this project yet, so no record here is
+a real measurement. Every example and demo record is simulated. The tests also
+build synthetic records with `source="measured"` to check the format, but those
+are fixtures, not measurements.
 
 For simulated records, `firmware_version` identifies the simulator version (for
-example `sim-0.1.0`), not a device firmware.
+example `sim-0.1.0`), not a device firmware. `python -m pbr simulate` writes
+`calibration_id` as null (empty in CSV), because simulated values come from the
+model, not a calibrated sensor.
 
 ## JSON
 
@@ -61,7 +66,7 @@ The JSON form is an array of reading objects. An empty export is `[]`.
     "value": 0.12,
     "unit": "OD750",
     "source": "simulated",
-    "calibration_id": "cal-od-placeholder",
+    "calibration_id": null,
     "firmware_version": "sim-0.1.0"
   }
 ]
@@ -81,7 +86,7 @@ timestamp,device_id,quantity,value,unit,source,calibration_id,firmware_version
 A row exported by `ReadingStore.export_csv` looks like:
 
 ```
-2026-01-01T00:00:00Z,demo-01,optical_density,0.12,OD750,simulated,cal-od-placeholder,sim-0.1.0
+2026-01-01T00:00:00Z,demo-01,optical_density,0.12,OD750,simulated,,sim-0.1.0
 ```
 
 A null `calibration_id` is an empty field. The file is UTF-8. Extra columns are
@@ -107,7 +112,9 @@ CREATE TABLE readings (
 ```
 
 `id` is an internal row number and is not part of the open format. Timestamps are
-stored as canonical UTC strings, which also makes them sort chronologically.
+stored in a fixed-width canonical UTC form (six fractional digits, always
+present), so text comparison is chronological. JSON and CSV exports use the
+shorter form, dropping `.000000` when the fraction is zero.
 `ReadingStore.query()` can filter by `device_id`, `quantity`, and an inclusive time
 range, and can cap the result with `limit`. Rows are returned oldest first.
 

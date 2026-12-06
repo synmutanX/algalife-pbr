@@ -200,10 +200,10 @@ def test_devices_lists_every_device_sorted() -> None:
 
 
 def test_payload_reports_the_calibration_actually_used() -> None:
-    real = Calibration(
+    calibrated = Calibration(
         slope_g_per_l_per_od=0.42,
         intercept_g_per_l=0.01,
-        calibration_id="lab-2026-05",
+        calibration_id="test-cal-2026-05",
         is_placeholder=False,
     )
     with store_with(
@@ -212,7 +212,7 @@ def test_payload_reports_the_calibration_actually_used() -> None:
             record("optical_density", 0.9, hours=24),
         ]
     ) as store:
-        payload = device_series(store, "dev-01", calibration=real).to_payload()
+        payload = device_series(store, "dev-01", calibration=calibrated).to_payload()
 
-    assert payload["calibration_id"] == "lab-2026-05"
+    assert payload["calibration_id"] == "test-cal-2026-05"
     assert payload["calibration_is_placeholder"] is False

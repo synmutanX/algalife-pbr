@@ -1,7 +1,7 @@
 """Illustrative logistic growth model for microalgae in a photobioreactor.
 
 Everything in this module is a **simulation**. The parameters are illustrative
-defaults from the project brief. They are not fitted to measurements from a real
+defaults for this project. They are not fitted to measurements from a real
 reactor, and no number produced here should be read as a measured result.
 
 The model is the logistic equation with multiplicative environmental factors:
@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 
 HOURS_PER_DAY = 24.0
 
-# Fixed default so an unseeded call is reproducible; override with ``start=``.
+# Fixed default start so runs share a reference time; override with ``start=``.
 DEFAULT_START = datetime(2024, 1, 1, tzinfo=timezone.utc)
 
 # Placeholder dry-weight conversion: OD750 units per (g/L) of dry biomass.
@@ -66,7 +66,7 @@ def _ph_value(name: str, value: float) -> float:
 class GrowthParameters:
     """Parameters of one logistic growth model.
 
-    All rates are per hour. ``od_per_biomass`` converts dry biomass to an
+    ``mu_max_per_hour`` is per hour. ``od_per_biomass`` converts dry biomass to an
     OD750 reading; it is a placeholder device constant, not a calibration.
     """
 
@@ -181,8 +181,9 @@ class TemperatureCycle:
 class SensorNoise:
     """Standard deviations of the noise added to reported sensor readings.
 
-    Noise is applied to readings only. The hidden culture state (biomass) is
-    deterministic once the preset and start time are fixed.
+    The defaults are illustrative, not measured sensor characteristics. Noise
+    is applied to readings only. The hidden culture state (biomass) is
+    deterministic for a fixed preset, start time, and timestep schedule.
     """
 
     temperature_sd_c: float = 0.2
@@ -360,8 +361,8 @@ def advance_biomass(
     """Advance biomass by ``hours``, holding the environment constant.
 
     Uses the exact solution of the logistic equation rather than a finite
-    difference step, so large timesteps stay positive and do not overshoot the
-    carrying capacity.
+    difference step, so large timesteps stay positive and, starting below the
+    carrying capacity, do not overshoot it.
     """
     biomass = _non_negative("biomass_g_per_l", biomass_g_per_l)
     duration = _non_negative("hours", hours)
@@ -388,7 +389,7 @@ def simulate(
 
     Sampling starts at ``start`` (inclusive) and ends exactly ``days`` later.
     ``timestep_hours`` is a target; the actual step is adjusted so the run ends
-    on the requested time. With the same preset, ``start``, and ``seed``, the
+    on the requested time. With the same arguments and an integer ``seed``, the
     output is reproducible.
 
     ``start`` must be timezone-aware. Sensor noise is seeded and affects only

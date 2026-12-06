@@ -19,6 +19,7 @@ from pbr.co2 import (
 )
 from pbr.model import PLACEHOLDER_OD_PER_BIOMASS, SPIRULINA, simulate
 
+# Example values for the tests only; this is not a measured calibration.
 STRAIN_CALIBRATION = Calibration(
     slope_g_per_l_per_od=0.5, intercept_g_per_l=0.05, calibration_id="demo-strain-a"
 )
@@ -146,19 +147,19 @@ def test_placeholder_warning_fires_once_per_estimate() -> None:
     assert issubclass(caught[0].category, PlaceholderCalibrationWarning)
 
 
-def test_no_warning_with_a_real_calibration() -> None:
+def test_no_warning_with_a_non_placeholder_calibration() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error", PlaceholderCalibrationWarning)
         biomass_from_od(0.5, calibration=STRAIN_CALIBRATION)
         estimate_co2([0.2, 0.6], calibration=STRAIN_CALIBRATION)
 
 
-def test_placeholder_biomass_is_consistent_with_the_growth_model() -> None:
+def test_placeholder_calibration_matches_documented_values() -> None:
     assert PLACEHOLDER_CALIBRATION.is_placeholder
-    # The growth model reports 2.5 OD750 units per g/L; the placeholder
-    # calibration is its inverse, so the two cannot drift apart.
-    slope = PLACEHOLDER_CALIBRATION.slope_g_per_l_per_od
-    assert slope * PLACEHOLDER_OD_PER_BIOMASS == pytest.approx(1.0)
+    # README and docs/co2-method.md quote these placeholder values; pin them
+    # here so the code and the documentation cannot silently drift apart.
+    assert PLACEHOLDER_OD_PER_BIOMASS == pytest.approx(2.5)
+    assert PLACEHOLDER_CALIBRATION.slope_g_per_l_per_od == pytest.approx(0.4)
     assert PLACEHOLDER_CALIBRATION.intercept_g_per_l == 0.0
 
 
@@ -227,6 +228,6 @@ def test_estimate_follows_a_seven_day_spirulina_run() -> None:
     assert estimate.od_end > estimate.od_start
     assert 0.0 < estimate.co2_fixed_g.central
     assert estimate.co2_fixed_g.low < estimate.co2_fixed_g.central < estimate.co2_fixed_g.high
-    # The simulated culture produced under 2 g/L, i.e. under 20 g in 10 L,
-    # so the estimate stays below 20 g * 1.83 g/g.
+    # The simulated culture produced under 2 g/L, i.e. under 20 g in 10 L, so
+    # the high bound stays below 20 g * 2.02 g/g.
     assert estimate.co2_fixed_g.high < 20.0 * 2.02

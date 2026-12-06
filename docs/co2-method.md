@@ -2,8 +2,8 @@
 
 **What this is:** how `pbr.co2` turns optical-density readings into an estimate of how
 much CO2 the culture fixed, with a low–central–high range.
-**Who it is for:** anyone reading a report or dashboard from this reactor, and anyone
-checking whether the numbers are trustworthy.
+**Who it is for:** anyone reading a report or dashboard from a simulated run, and
+anyone checking whether the numbers are trustworthy.
 
 Everything here describes an **estimate**. It is not a measurement of CO2 uptake, not a
 verified emission reduction, and **not a certified carbon credit**. Simulated records are
@@ -24,11 +24,13 @@ OD750 readings ──calibration──▶ dry biomass (g/L) ──net change─�
    ```
    X [g/L] = slope [g/L per OD] × OD750 + intercept [g/L]
    ```
+   Calibrated values below zero are clamped to zero, because dry weight cannot
+   be negative.
 
    The shipped default is a placeholder: 0.4 g/L per OD750 unit (the inverse of the
-   simulator's 2.5 OD units per g/L). It is marked `is_placeholder=True`, and every use
-   emits `PlaceholderCalibrationWarning`. It must be replaced by a dilution-series
-   calibration on the real device before the numbers mean anything.
+   simulator's 2.5 OD units per g/L). It is marked `is_placeholder=True`, and each
+   conversion or estimate emits `PlaceholderCalibrationWarning`. It must be replaced by
+   a dilution-series calibration on the real device before the numbers mean anything.
 
 2. **Net biomass produced.** For a series of readings, the estimate uses the first and
    the last reading: `ΔX = X_last − X_first`. Values in between are checked but not
@@ -54,17 +56,21 @@ OD750 readings ──calibration──▶ dry biomass (g/L) ──net change─�
    that single figure into a range.
 
 4. **Total grams.** A per-litre result is always returned. If a culture volume is given,
-   the result also includes grams: `biomass produced [g/L] × volume [L]`.
+   the result also includes grams: `net biomass change [g/L] × volume [L]`.
 
 ## Using it
 
 ```python
 from pbr.co2 import Calibration, estimate_co2
 
+# Example values only: not a calibration result. Replace this with a dilution
+# series from your own device; is_placeholder=True keeps the warning on until
+# you do.
 calibration = Calibration(
     slope_g_per_l_per_od=0.42,
     intercept_g_per_l=-0.01,
-    calibration_id="lab-2024-11-dilution-series",
+    is_placeholder=True,
+    calibration_id="example-illustrative",
 )
 estimate = estimate_co2([0.12, 0.35, 0.61], calibration=calibration, volume_l=20.0)
 
@@ -81,9 +87,9 @@ calibration=...)` converts a single reading.
 
 ## Assumptions and limitations
 
-- **Carbon content is an assumption, not a measurement.** 45–55 % is a common range for
-  microalgae; the true value depends on strain, growth phase, and nutrient supply. A
-  measured carbon content would narrow the range.
+- **Carbon content is an assumption, not a measurement.** The 45–55 % band is an assumed
+  range for microalgae; the true value depends on strain, growth phase, and nutrient
+  supply. A measured carbon content would narrow the range.
 - **The calibration dominates the error.** A wrong slope changes the result
   proportionally. The placeholder slope is not a calibration result.
 - **OD must be in its linear range.** Above roughly OD 1 for a 1 cm path, dilute the

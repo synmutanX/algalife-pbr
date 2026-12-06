@@ -39,7 +39,7 @@ DRIVER_CASES = (
     pytest.param(
         "pbr.sensors.drivers.analog_ph",
         "AnalogPHSensor",
-        {"adc_pin": 34, "slope": -0.012, "offset": 14.2},
+        {"adc_pin": 35, "slope": -0.012, "offset": 14.2},
         "ph",
         "pH",
         id="analog-ph",

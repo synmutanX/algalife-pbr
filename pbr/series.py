@@ -22,7 +22,7 @@ from .co2 import (
 from .schema import MEASURED, SIMULATED, format_timestamp
 from .storage import ReadingStore
 
-# Quantities with one line per sample in the dashboard.
+# Quantities charted by the dashboard and the PNG report.
 CHART_QUANTITIES: tuple[str, ...] = ("optical_density", "temperature", "ph", "light")
 
 # A device is treated as simulated if any of its readings is simulated:
@@ -51,7 +51,10 @@ class DeviceSeries:
     co2: CO2Estimate | None
     """Net CO2 fixed over the OD series, or None with fewer than two OD readings."""
     co2_cumulative: tuple[SeriesPoint, ...]
-    """CO2 fixed so far (g/L, central estimate) at each OD reading."""
+    """CO2 fixed so far (g/L, central estimate) after the first OD reading.
+
+    The first OD reading is the baseline, so it has no cumulative point.
+    """
     calibration_id: str | None = None
     """Identifier of the calibration behind ``co2``, exactly as supplied."""
     calibration_is_placeholder: bool = False

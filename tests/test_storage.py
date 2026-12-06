@@ -69,6 +69,7 @@ def records() -> list[ReadingRecord]:
             4,
             quantity="light",
             value=450.0,
+            unit="µmol m-2 s-1",
             calibration_id=None,
         ),
     ]
@@ -117,6 +118,21 @@ def test_query_filters_by_device_quantity_and_time(
     ]
     assert store.query(limit=2) == records[:2]
     assert store.query(limit=0) == []
+
+
+def test_query_orders_and_filters_subsecond_timestamps(store: ReadingStore) -> None:
+    early = make_record(0)
+    late = make_record(0.5 / 3600)  # half a second after ``early``
+    store.insert_many([late, early])
+
+    assert store.query() == [early, late]
+    [summary] = store.devices()
+    assert summary.first_timestamp == early.timestamp
+    assert summary.last_timestamp == late.timestamp
+
+    cutoff = early.timestamp + timedelta(milliseconds=400)
+    assert store.query(start=cutoff) == [late]
+    assert store.query(end=cutoff) == [early]
 
 
 def test_query_rejects_bad_limit(store: ReadingStore) -> None:

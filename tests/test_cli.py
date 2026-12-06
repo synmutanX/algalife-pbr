@@ -1,4 +1,4 @@
-"""Tests for the ``python -m pbr`` command line: simulate and serve."""
+"""Tests for the ``python -m pbr`` command line: simulate, serve, and forecast."""
 
 from __future__ import annotations
 
@@ -174,6 +174,7 @@ def test_simulate_posts_one_json_array(capsys: pytest.CaptureFixture[str]) -> No
     assert isinstance(payload, list)
     assert len(payload) == 100
     assert all(item["source"] == "simulated" for item in payload)
+    assert all(item["calibration_id"] is None for item in payload)
     assert "server inserted 100" in capsys.readouterr().out
 
 

@@ -178,8 +178,9 @@ blank. Do not include it in `average_blank`.
 The reference firmware takes one blank when `main()` starts and reuses it until the
 logger restarts. Start it with blank medium in the holder, because that is when the
 blank is taken. To take a new blank for a session, restart the logger. Its 200 ms LED
-settle is a reading delay, not a full optical warm-up: take several readings and use
-the stable ones, or keep the LED on if your build allows it.
+settle is a reading delay, not a full optical warm-up: the firmware waits 200 ms
+and then averages 16 ADC samples, so take several separate blanks (restarting the
+logger each time) and check that they agree, or keep the LED on if your build allows it.
 
 ### From counts to OD
 
@@ -194,7 +195,7 @@ LED and path. The reference path is 1.0 cm. The software's default linear limit 
 1.0 for that path; treat readings near or above it as outside the trustworthy range
 and dilute the sample. Above that limit, too little light reaches the detector.
 `pbr.od.optical_density` returns an `in_linear_range` flag and sets
-`below_detection` when the sample is at least as bright as the blank.
+`below_detection` when the sample is brighter than the blank.
 
 An **arithmetic example only** (not a measurement): if `I0 = 2000` and `I = 200`, then
 `OD = log10(2000 / 200) = log10(10) = 1.0`. If `I = 1000`, then

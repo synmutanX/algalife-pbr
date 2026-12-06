@@ -3,8 +3,8 @@
 The format is long/tidy: one record per reading, with the time, device,
 quantity, value, unit, provenance (``source``), calibration, and firmware
 version. A record is either ``source="simulated"`` or ``source="measured"``;
-the field is required so simulated data can never be mistaken for a
-measurement.
+the field is required so every record declares whether it is simulated model
+output or a measured value.
 """
 
 from __future__ import annotations
@@ -70,8 +70,8 @@ class ReadingRecord(BaseModel):
     """One reading in the open PBR data format.
 
     ``timestamp`` is normalised to UTC. ``source`` is required: a record
-    without it is invalid, because readers must always be able to tell
-    simulated data from measured data.
+    without it is invalid, so every record declares whether it is simulated
+    or measured.
     """
 
     model_config = ConfigDict(

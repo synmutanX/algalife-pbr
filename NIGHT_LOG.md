@@ -286,6 +286,49 @@
   `docs/img/dashboard.png` is a screenshot of simulated data and says so in the banner,
   its alt text, and the caption.
 
+### Task 12 — Self-review
+
+- Reviewed every file added in Tasks 1-11 in five parallel slices: source, tests, docs,
+  hardware, firmware, README, CI. Goal: no claim of real-world testing, no invented number
+  presented as measured, and no citation outside AGENTS.md.
+- Honesty/wording fixes: README status now says a reference hardware design is "in place"
+  (not "done") and describes the figures as simulated. The Chisti (2007) citation is
+  complete, and the 45-55 % carbon band is labelled an assumption rather than sourced to
+  it. Docs and docstrings now distinguish model inputs from measurements, label placeholder
+  calibrations and illustrative examples, and say "a real device" instead of implying one
+  exists. Reports and the dashboard keep explicit simulated/mixed provenance labels.
+- Fixed: the v0 formula explanation had the sign range backwards. `2 - I0/I` goes negative
+  for `I < I0/2`, not `I > I0/2` (checked against
+  `OD/microalgae_photobioreactor_iot.py` and the -2.5 values in `OD/od_data.csv`).
+- Fixed: SQLite stored timestamps with variable precision, so text ordering and start/end
+  filters were wrong for fractional seconds. Storage now uses fixed-width UTC microseconds
+  internally; JSON/CSV exports keep the shorter ISO form.
+- Fixed: `docs/data-schema.md` examples used a fake calibration id for simulated records;
+  they now use null, matching `pbr simulate`. Schema, JSON Schema, and docs agree.
+- Fixed: firmware was missing the SCD4x read-measurement command (0xEC05), and converted a
+  brighter-than-blank sample into a fabricated OD 0.0; it now raises and posts no record.
+  Stop-periodic is best-effort. Firmware remains UNTESTED ON HARDWARE.
+- Fixed: the calibration example is labelled "completely made up"; a driver-test pH pin now
+  matches the wiring table (GPIO35); dashboard 422 errors render the validation message
+  instead of `[object Object]`; the API forecast caps (1,000,000 L, 365 days) are documented.
+- Tests: added a sub-second storage regression test and a mixed simulated+measured
+  provenance test; strengthened the report CO2 assertion and the no-real-world-claims test.
+- Files changed (40): `.github/workflows/ci.yml`, `README.md`, `docs/` (calibration, co2,
+  dashboard, data-schema md/json, growth, optical-density, safety, yield),
+  `firmware/esp32_micropython/main.py`, `hardware/` (BOM, assembly, wiring), `pbr/`
+  (`__main__`, api, co2, dashboard/index.html, forecast, model/growth, od, report, schema,
+  sensors/base + drivers, series, storage), and 10 test files.
+- Verification: `.venv/bin/python -m pytest -q` -> 293 passed, 1 warning
+  (Starlette/httpx deprecation); `.venv/bin/ruff check .` -> clean. Quickstart re-run
+  exactly as README in a fresh `/tmp` copy with a new venv: install, `simulate` stored 676,
+  `serve` -> `/health`, `/devices`, `/api/device/demo-01/series`, `/forecast`, `/export.csv`
+  (677 lines), invalid POST 422; `report` wrote a PNG; `forecast` ran with and without
+  money inputs. Dashboard rendered in headless Chrome (676 readings, red SIMULATED DATA
+  banner, five charts). All relative Markdown links resolve; only citation is Chisti (2007).
+- Uncertain: no old database exists, but any pre-change DB would need re-import for correct
+  sub-second ordering. Test fixtures labelled `measured` are synthetic provenance tests, not
+  measurements. Firmware fixes cannot be checked without a physical ESP32/SCD4x.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -334,3 +377,6 @@
 - Task 10: pH uses pH 4/7 buffers for neutral cultures and pH 7/10 for Spirulina,
   with the remaining buffer as a third check. The PH-4502C trimpots are not part of
   the calibration record; verify their setting before the two-point fit.
+- Task 12: SQLite timestamps are now stored with fixed-width microseconds so text order
+  matches time order. A database written before this change would sort fractional seconds
+  incorrectly; the repo has none. Re-import an old JSON/CSV export if you have one.

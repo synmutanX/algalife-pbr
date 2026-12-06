@@ -1,4 +1,4 @@
-"""HTTP API for reading ingestion, querying, and export.
+"""HTTP API for reading ingestion, querying, export, and forecasting.
 
 ``create_app`` builds a FastAPI application over a SQLite database. Each
 request gets its own :class:`~pbr.storage.ReadingStore`; SQLite connections

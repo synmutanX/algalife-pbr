@@ -2,7 +2,7 @@
 
 **What this is:** the illustrative growth model behind `pbr simulate`, how its
 environment changes over a day, and what it does not include.
-**Who it is for:** anyone reading the simulated data, teachers using the reactor in a
+**Who it is for:** anyone reading the simulated data, teachers using the simulator in a
 class, and developers calibrating the model against a real reactor later.
 
 Everything in this document describes a **simulation**. No growth data from a real
@@ -29,7 +29,7 @@ dX/dt = mu_max · f_light · f_temperature · f_pH · X · (1 − X / X_max)
   light-penetration, and CO2 limits that are not modelled separately.
 
 The code advances the logistic part with its exact solution for each timestep, so
-biomass never becomes negative and never jumps over `X_max`.
+biomass never becomes negative and, starting below `X_max`, does not overshoot it.
 
 ## Presets
 
@@ -37,7 +37,7 @@ biomass never becomes negative and never jumps over `X_max`.
 from the project brief; the other values are guesses chosen to make a seven-day
 simulation readable.
 
-| Preset | `mu_max` (1/h) | `K_I` | `T_opt` | `σ_T` | `pH_opt` | `σ_pH` | `X_max` | Start biomass |
+| Preset | `mu_max` (1/h) | `K_I` (µmol m⁻² s⁻¹) | `T_opt` | `σ_T` | `pH_opt` | `σ_pH` | `X_max` | Start biomass |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Spirulina | 0.09 | 150 | 32 °C | 8 °C | 9.5 | 0.9 | 1.2 g/L | 0.06 g/L |
 | Chlorella | 0.11 | 120 | 27 °C | 7 °C | 7.5 | 0.8 | 2.0 g/L | 0.08 g/L |
@@ -49,8 +49,9 @@ edit the fields; do not tune the shipped defaults to make one experiment look go
 
 Each simulated day has a light period of 12 hours starting at 06:00. PAR follows
 `sin²`, so it is zero at sunrise and sunset and peaks at midday. The default peak is
-450 µmol m⁻² s⁻¹ for Spirulina and 400 for Chlorella, measured at the culture
-surface. These are not lamp specs; a real reactor needs a light measurement.
+450 µmol m⁻² s⁻¹ for Spirulina and 400 for Chlorella, specified at the culture
+surface. These are model inputs, not lamp specs; a real reactor needs a light
+measurement.
 
 Temperature follows a cosine: the default means are 30 °C (Spirulina) and 26 °C
 (Chlorella), with a daily swing of ±2.5 °C and ±3 °C. The maximum is at 15:00.
@@ -61,12 +62,15 @@ The culture removes dissolved CO2 as it grows. That raises pH. The model ties pH
 biomass produced:
 
 ```
-pH = min(pH_initial + k_pH · (X − X_initial), pH_max)
+pH = min(pH_initial + k_pH · max(0, X − X_initial), pH_max)
 ```
 
 `k_pH` is `ph_rise_per_biomass` in the preset. It is a simplification: real pH also
 depends on alkalinity, aeration, and the CO2 supply. The cap `pH_max` stands in for a
 carbonate buffer or a controller that prevents further rise.
+
+The `max(0, ...)` keeps pH at its starting value if biomass falls below the
+starting biomass.
 
 Because pH feeds back into growth, a reactor can slow down even before it reaches
 `X_max`. The Spirulina preset starts at pH 9.2, close to its optimum of 9.5, and
@@ -76,12 +80,12 @@ drifts towards 10 as the culture densifies.
 
 Readings of light, temperature, pH, and OD750 carry Gaussian noise with the standard
 deviations in `SensorNoise`. Noise affects only the readings. The hidden biomass
-trajectory is deterministic, so two runs with the same preset, start time, and seed
-have identical biomass.
+trajectory is deterministic, so two runs with the same preset, start time, and
+timestep schedule have identical biomass; the seed changes only the readings.
 
 Every sample has a timestamp (UTC by default), `hours_since_start`, the true biomass,
 and the four noisy readings: OD750, temperature, pH, and PAR. The OD conversion is a
-placeholder (`od_per_biomass = 2.5` OD750 units per g/L, equivalent to 0.4 g/L per OD
+placeholder (`od_per_biomass = 2.5` OD750 units per g/L, equivalent to 0.4 g/L per OD750
 unit). It is a device- and strain-specific number and **must be replaced by a
 calibration** before any reading is used for real biomass.
 

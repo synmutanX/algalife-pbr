@@ -25,9 +25,9 @@ class PhotodiodeODSensor(Sensor):
         blank_intensity: Detector intensity through medium only (I0), if a
             blank has already been taken. ``None`` means no blank is stored.
         wavelength_nm: LED wavelength in nanometres. 750 nm is the default
-            because OD750 avoids most chlorophyll absorption. The ``unit``
-            label is fixed at ``OD750``; use a different label if the LED is
-            not 750 nm.
+            because OD750 avoids most chlorophyll absorption. The class
+            ``unit`` label is fixed at ``OD750``; subclass and override it if
+            the LED is not 750 nm.
     """
 
     quantity = "optical_density"

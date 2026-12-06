@@ -66,7 +66,7 @@ def seed(client: TestClient) -> list[dict[str, object]]:
             timestamp="2026-01-01T04:00:00Z",
             quantity="light",
             value=450.0,
-            unit="umol m-2 s-1",
+            unit="µmol m-2 s-1",
             calibration_id=None,
         ),
     ]

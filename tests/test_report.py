@@ -26,7 +26,11 @@ DEVICE = "demo-01"
 def _records(
     *, device_id: str = DEVICE, days: float = 2.0, seed: int = 0
 ) -> list[ReadingRecord]:
-    """Simulated readings for one device, as ``pbr simulate`` would store them."""
+    """Simulated readings for one device, as ``pbr simulate`` would store them.
+
+    Tests may relabel these synthetic records to exercise measured or mixed
+    provenance; no real measurements exist.
+    """
     simulation = growth.simulate(PRESETS["spirulina"], days=days, seed=seed)
     records = [
         ReadingRecord(
@@ -232,7 +236,9 @@ def test_od_only_device_still_gets_co2_estimate(
         series = device_series(store, "od-only")
     assert series.series.keys() == {"optical_density"}
     assert series.co2 is not None
-    assert any(drawn[0].panel_texts)  # the CO2 panel sums the range in a note
+    notes = " | ".join(drawn[0].panel_texts)
+    assert "whole series:" in notes
+    assert "central" in notes
 
 
 def test_single_od_reading_has_no_co2_estimate(

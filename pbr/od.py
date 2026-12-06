@@ -26,7 +26,7 @@ class OpticalDensity:
     sample: float
     linear_limit: float = DEFAULT_LINEAR_LIMIT
     below_detection: bool = False
-    """True when the sample was at least as bright as the blank.
+    """True when the sample read brighter than the blank.
 
     Sensor noise can make a culture read brighter than the blank; OD is then
     clamped to 0.0 instead of returning a physically meaningless negative value.

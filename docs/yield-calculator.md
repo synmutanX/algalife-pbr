@@ -1,8 +1,8 @@
 # Yield calculator: biomass, CO2, and money
 
 **What this is:** how `python -m pbr forecast` estimates the dry biomass a reactor of a
-given size and strain could produce over a number of days, and — only when you supply
-prices — what that biomass might earn and what running it might cost. Every number is an
+given size and strain could produce over a number of days, and — only when you supply the
+money inputs — what that biomass might earn and what running it might cost. Every result is an
 estimate from a simulation, not a measurement and not a business plan.
 **Who it is for:** a household, school, or cooperative asking "how much would this reactor
 make?", and anyone checking what the estimate includes and what it leaves out.
@@ -27,6 +27,9 @@ length of the run. The money inputs are optional.
 The volume and the number of days must be finite and greater than zero. The strain must
 be one of the names above; an unknown name is rejected with a message listing the
 choices.
+
+In the HTTP API, `GET /forecast` also caps the volume at 1,000,000 L and the run at
+365 days as a resource guard. The CLI applies no such cap.
 
 **There are no default prices.** The tool never looks up market prices, electricity
 tariffs, or exchange rates. A price is only the number you type. The currency is a label
@@ -73,9 +76,9 @@ is multiplied by a CO2-per-biomass factor:
 
 | Carbon content of dry biomass | CO2 fixed per gram of dry biomass |
 | --- | --- |
-| 45 % | 1.65 g |
-| 50 % | 1.83 g |
-| 55 % | 2.02 g |
+| 45 % | 1.65 g/g |
+| 50 % | 1.83 g/g |
+| 55 % | 2.02 g/g |
 
 So the low biomass scenario is paired with 1.65 g/g, the central with 1.83 g/g, and the
 high with 2.02 g/g. The factors come from assuming that dry microalgal biomass contains
@@ -88,15 +91,15 @@ a verified emission reduction, and not a measurement of gas exchange.
 
 ## Money estimates
 
-The money block is calculated only when **all four** prices are supplied: biomass price
-per kg, electricity price per kWh, average power in watts, and setup cost. When none of
-them is supplied, the money section is omitted entirely — no rows, no zeros, no guessed
+The money block is calculated only when **all four** money inputs are supplied: biomass
+price per kg, electricity price per kWh, average power in watts, and setup cost. When none
+of them is supplied, the money section is omitted entirely — no rows, no zeros, no guessed
 prices. The tool has no price data of its own, and showing a zero or a placeholder would
 look like a result. The notes attached to the forecast say that no prices were supplied.
-Supplying only some of the four prices is an error rather than a partial money block;
-see [How to run it](#how-to-run-it).
+Supplying only some of the four money inputs is an error rather than a partial money
+block; see [How to run it](#how-to-run-it).
 
-With all four prices, the formulas are:
+With all four money inputs, the formulas are:
 
 ```
 revenue        = biomass produced [g] / 1000 × biomass price per kg
@@ -142,8 +145,8 @@ The default is `MechanisticForecaster`, which runs the growth model described ab
 
 `pbr/forecast.py` defines a `Forecaster` interface with one method:
 `forecast(request, *, prices=None) -> Forecast`. Any object with that method can be
-passed to code that expects a forecaster. When real, experimentally measured data exist,
-a model trained on those data can implement the same interface and replace
+passed to code that expects a forecaster. If real, experimentally measured data become
+available, a model trained on those data can implement the same interface and replace
 `MechanisticForecaster` without changing the inputs, the output fields, or the CLI. Until
 then, the mechanistic calculator is the only implementation, and its `source` field stays
 `"simulated"`.
@@ -158,8 +161,9 @@ The smallest request:
 python -m pbr forecast --volume-l 20 --days 7 --strain spirulina
 ```
 
-With prices, add all four money flags (and optionally the currency label). Replace the
-`YOUR_...` placeholders with your own numbers; the tool has no defaults to fall back on:
+With all four money inputs, add the four flags (and optionally the currency label).
+Replace the `YOUR_...` placeholders with your own numbers; the tool has no default prices
+to fall back on:
 
 ```
 python -m pbr forecast --volume-l 20 --days 7 --strain spirulina \
@@ -174,10 +178,11 @@ python -m pbr forecast --volume-l 20 --days 7 --strain spirulina \
 dashboards. Its `source` field is `"simulated"` and its `money` field is `null` when no
 prices were given.
 
-If only some of the four price flags are present, the command stops with
+If only some of the four money flags are present, the command stops with
 `error: ...` on stderr, names the missing flags, and returns exit code 1. An unknown
-strain is rejected by the argument parser, and an invalid number prints `error: ...`
-and returns 1.
+strain or a non-numeric value is rejected by the argument parser. A numeric value that
+is zero, negative, or not finite is rejected by the calculator, which prints
+`error: ...` on stderr and returns 1.
 
 ### HTTP API
 
@@ -188,10 +193,10 @@ python -m pbr serve
 GET /forecast?strain=spirulina&volume_l=20&days=7
 ```
 
-The optional price query parameters are `biomass_price_per_kg`,
+The optional money query parameters are `biomass_price_per_kg`,
 `electricity_price_per_kwh`, `power_w`, and `setup_cost`, plus `currency`. Supplying only
-some of the four prices is a **422 error**; the request is rejected rather than returning
-a money block built from a partial set of prices.
+some of the four money inputs is a **422 error**; the request is rejected rather than
+returning a money block built from a partial set of inputs.
 Supplying none returns a forecast with `money: null`.
 
 ### Dashboard
@@ -204,5 +209,5 @@ python -m pbr serve
 ```
 
 Then open `http://127.0.0.1:8000/`. The form takes the same inputs as the command line —
-strain, volume, days, and the optional prices — and, like the CLI, it has no default
-prices.
+strain, volume, days, prices, power, setup cost, and the currency label — and, like the
+CLI, it has no default money values: the four optional money fields start blank.

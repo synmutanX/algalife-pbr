@@ -119,7 +119,7 @@ The photodiode is a BPW34. One half of the MCP6002 is used as a transimpedance a
 - If the output stays at 0 V with light, or sits at 3.3 V, check the supply, the pin 3 ground, the feedback resistor, and the photodiode polarity.
 - If the output hits 3.3 V with the blank in place, the amplifier is saturated. Reduce the LED current with a larger series resistor, or reduce the feedback resistor, then retake the blank.
 
-**Range note.** With pin 3 at 0 V, the output is near 0 V in the dark and rises with light, so the ADC can use its full range. A blank around 1500–3500 counts is a sensible target; near 4095 is saturated, so reduce the LED current or the feedback resistor and retake the blank. If the blank is below about 500 counts, the signal is weak: check alignment and the windows first, then raise the LED current or the feedback resistor. A blocked detector reads near 0 counts, so the OD is high or out of range; if the firmware sees exactly 0 counts, it reports an error instead. This is a design target; it has not been tested.
+**Range note.** With pin 3 at 0 V, the output is near 0 V in the dark and rises with light, so the ADC can use its full range. A blank around 1500–3500 counts is a sensible target; near 4095 is saturated, so reduce the LED current or the feedback resistor and retake the blank. If the blank is below about 500 counts, the signal is weak: check alignment and the windows first, then raise the LED current or the feedback resistor. A blocked detector reads near 0 counts, so the OD is high or out of range; if the firmware sees exactly 0 counts, it reports an error instead. If the sample reads brighter than the blank, the firmware also reports an error and records no OD. This is a design target; it has not been tested.
 
 ### DS18B20 temperature probe
 
@@ -168,7 +168,7 @@ I2C address: 0x62
 
 - Use 3.3 V, not 5 V, unless your breakout has its own regulator and says so.
 - Most breakouts include I2C pull-ups. If yours does not, add 4.7 kΩ or 10 kΩ from SDA and SCL to 3.3 V.
-- The firmware stops and restarts periodic measurement, waits about 5 s, reads 9 bytes, and checks the Sensirion CRC. The sensor needs time to settle; the first reading after power-up is not the most reliable.
+- The firmware stops and restarts periodic measurement, waits about 5 s, sends the read-measurement command, reads 9 bytes, and checks the Sensirion CRC. The sensor needs time to settle; the first reading after power-up is not the most reliable.
 - The SCD4x is not waterproof. Keep it dry. If you want to measure reactor headspace, give it a diffusion path to that air. Do not seal it in a pocket of stale air, and do not bubble reactor water through it.
 - If no sensor is fitted, the firmware logs a sensor error for CO2 and continues with the other readings.
 

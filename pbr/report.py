@@ -47,7 +47,7 @@ _PROVENANCE = {
     MEASURED: "Measured data",
 }
 
-#: ``(quantity, panel title, y-axis unit)`` for the four measured panels.
+#: ``(quantity, panel title, y-axis unit)`` for the four sensor panels.
 _PANELS: tuple[tuple[str, str, str], ...] = (
     ("optical_density", "Optical density (OD750)", "OD750"),
     ("temperature", "Temperature", "°C"),

@@ -1,4 +1,4 @@
-"""Smoke tests: the package installs, imports, and its CLI answers --help."""
+"""Smoke tests: the package imports, has a version, and its CLI answers --help."""
 
 import pytest
 

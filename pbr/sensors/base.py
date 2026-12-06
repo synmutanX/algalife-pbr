@@ -1,4 +1,4 @@
-"""Sensor interface shared by simulated and real PBR sensors.
+"""Sensor interface shared by simulated and hardware PBR sensors.
 
 Every reading is one numeric ``value`` with a ``unit``, a ``quantity`` name, a
 timestamp, and its provenance: ``source="simulated"`` or ``source="measured"``.
@@ -61,8 +61,8 @@ class Sensor(ABC):
     """One sensor measuring one quantity in one unit.
 
     Subclasses set ``quantity``, ``unit``, and ``source`` and implement
-    ``read()``. Reading may fail with ``NotImplementedError`` for hardware
-    drivers that are still stubs.
+    ``read()``. A hardware driver that is still a stub raises
+    ``NotImplementedError`` from ``read()``.
     """
 
     quantity: str

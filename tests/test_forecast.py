@@ -52,6 +52,8 @@ MONEY_PAYLOAD_KEYS = {
 }
 RANGE_KEYS = {"low", "central", "high"}
 
+# Prices in these tests are arbitrary inputs, not market data.
+# HIGH_PRICE is chosen only so the central run recovers its setup cost.
 HIGH_PRICE = 1_000_000.0
 
 
@@ -148,6 +150,7 @@ def test_without_prices_money_is_absent_and_says_so() -> None:
 
 
 def test_money_maths_matches_a_hand_calculation() -> None:
+    # Arbitrary test inputs, not market prices.
     prices = Prices(
         biomass_price_per_kg=1000.0,
         electricity_price_per_kwh=1500.0,
@@ -383,5 +386,7 @@ def test_output_never_claims_real_world_results() -> None:
     forecast = _forecast(prices=Prices(1000.0, 1500.0, 10.0, 50000.0))
     text = (format_forecast(forecast) + json.dumps(forecast.to_payload())).lower()
 
+    assert "simulated" in text
+    assert "not measurements from a real reactor" in text
     for word in ("measured", "validated", "field-tested", "certified"):
         assert word not in text

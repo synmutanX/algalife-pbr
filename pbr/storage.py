@@ -1,12 +1,12 @@
 """SQLite storage for readings in the open PBR data format.
 
-One table, one row per reading. Timestamps are stored as canonical ISO 8601
-UTC text, so string comparison is also chronological. JSON export is a list
-of schema-valid reading objects; CSV export has one header row and the
+One table, one row per reading. Timestamps are stored as fixed-width canonical
+ISO 8601 UTC text, so string comparison is also chronological. JSON export is
+a list of schema-valid reading objects; CSV export has one header row and the
 fields in ``FIELDS`` order. Both exports can be imported back.
 
 Storage does not make data trustworthy: a record with ``source="simulated"``
-came from the growth model, never from a real reactor.
+is labelled simulated model output, not a measurement from a real reactor.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import IO, TypeAlias
 
 from pydantic import ValidationError
 
-from .schema import ReadingRecord, format_timestamp, parse_timestamp
+from .schema import ReadingRecord, as_utc, parse_timestamp
 
 FIELDS: tuple[str, ...] = (
     "timestamp",
@@ -95,8 +95,14 @@ def _text_reader(source: TextTarget) -> Iterator[IO[str]]:
         yield handle
 
 
+def _storage_timestamp(value: datetime) -> str:
+    """Return a fixed-width UTC timestamp, so text order is time order."""
+    return as_utc(value).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
 def _row(record: ReadingRecord) -> tuple[object, ...]:
     data = record.model_dump(mode="json")
+    data["timestamp"] = _storage_timestamp(record.timestamp)
     return tuple(data[name] for name in FIELDS)
 
 
@@ -189,10 +195,10 @@ class ReadingStore:
             params.append(quantity)
         if start is not None:
             clauses.append("timestamp >= ?")
-            params.append(format_timestamp(parse_timestamp(start)))
+            params.append(_storage_timestamp(parse_timestamp(start)))
         if end is not None:
             clauses.append("timestamp <= ?")
-            params.append(format_timestamp(parse_timestamp(end)))
+            params.append(_storage_timestamp(parse_timestamp(end)))
         if limit is not None:
             if not isinstance(limit, int):
                 raise TypeError(f"limit must be an integer, got {limit!r}")

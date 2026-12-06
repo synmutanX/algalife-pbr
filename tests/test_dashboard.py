@@ -134,12 +134,36 @@ def test_series_returns_the_payload_contract(client: TestClient) -> None:
 
 
 def test_series_of_measured_only_device_is_not_simulated(client: TestClient) -> None:
+    # A synthetic payload labelled measured exercises the provenance label; it is
+    # not evidence that real measurements exist.
     seed_device(client, device_id="lab-01", source="measured")
 
     data = client.get("/api/device/lab-01/series").json()
 
     assert data["source"] == "measured"
     assert data["is_simulated"] is False
+
+
+def test_series_with_simulated_and_measured_readings_is_flagged_simulated(
+    client: TestClient,
+) -> None:
+    seed_device(client, device_id="mix-01")
+    # A synthetic measured reading makes the device mixed for the provenance label.
+    measured = make_payload(
+        timestamp="2026-01-01T02:00:00Z",
+        device_id="mix-01",
+        quantity="temperature",
+        value=25.0,
+        unit="°C",
+        source="measured",
+        calibration_id=None,
+    )
+    assert client.post("/readings", json=[measured]).status_code == 201
+
+    data = client.get("/api/device/mix-01/series").json()
+
+    assert data["source"] == "mixed"
+    assert data["is_simulated"] is True
 
 
 def test_unknown_device_returns_404_with_detail(client: TestClient) -> None:
@@ -178,4 +202,6 @@ def test_dashboard_forecast_calls_the_forecast_endpoint(client: TestClient) -> N
     html = response.text
     assert '"/forecast?"' in html
     assert "not financial advice" in html
+    assert "scenario band" in html
+    assert "not a confidence interval" in html
     assert "/api/device/" in html

@@ -184,12 +184,12 @@
 
 <div id="sim-banner" class="sim-banner" role="alert" hidden>
   SIMULATED DATA
-  <span class="small">These readings come from the growth model, not from a real reactor.</span>
+  <span id="sim-banner-detail" class="small">These readings come from the growth model, not from a real reactor.</span>
 </div>
 
 <header>
   <h1>AlgaLife PBR — readings dashboard</h1>
-  <p>A simple view of one reactor's sensor readings over time.</p>
+  <p>A simple view of one device's readings over time.</p>
 </header>
 
 <main>
@@ -213,8 +213,11 @@
   <section class="panel forecast" id="forecast" aria-labelledby="forecast-title">
     <h2 id="forecast-title">Forecast</h2>
     <p class="note">
-      Every number below is an estimate from the illustrative simulated growth model.
-      It is not a measurement, and it is not financial advice.
+      Forecast results are estimates from the illustrative simulated growth model.
+      Low, central, and high are a scenario band from running the model at 0.8, 1.0,
+      and 1.2 times the preset maximum growth rate — not a confidence interval. Payback
+      is a simple estimate that ignores labour, consumables, and financing. None of
+      these results is a measurement, and this is not financial advice.
     </p>
 
     <form id="forecast-form" class="forecast-form">
@@ -226,16 +229,16 @@
         </select>
       </div>
       <div class="fc-field">
-        <label for="fc-volume">Reactor volume (L)</label>
-        <input id="fc-volume" name="volume_l" type="number" min="1" step="any" value="20" required>
+        <label for="fc-volume">Reactor volume (L, &gt; 0)</label>
+        <input id="fc-volume" name="volume_l" type="number" min="0" step="any" value="20" required>
       </div>
       <div class="fc-field">
-        <label for="fc-days">Days of growth</label>
-        <input id="fc-days" name="days" type="number" min="1" step="any" value="7" required>
+        <label for="fc-days">Days of growth (&gt; 0)</label>
+        <input id="fc-days" name="days" type="number" min="0" step="any" value="7" required>
       </div>
 
       <fieldset class="fc-prices">
-        <legend>Prices (optional — leave blank to skip revenue and payback)</legend>
+        <legend>Money inputs (optional — fill all four, or leave them blank to skip the money section)</legend>
         <div class="fc-grid">
           <div class="fc-field">
             <label for="fc-biomass-price">Biomass price per kg (optional)</label>
@@ -248,17 +251,17 @@
                    min="0" step="any" placeholder="optional">
           </div>
           <div class="fc-field">
-            <label for="fc-power">Lamp and stirrer power (W, optional)</label>
+            <label for="fc-power">Average reactor power draw (W, optional)</label>
             <input id="fc-power" name="power_w" type="number" min="0" step="any"
                    placeholder="optional">
           </div>
           <div class="fc-field">
-            <label for="fc-setup-cost">Setup cost (optional)</label>
+            <label for="fc-setup-cost">Setup cost, one-off (optional)</label>
             <input id="fc-setup-cost" name="setup_cost" type="number" min="0" step="any"
                    placeholder="optional">
           </div>
           <div class="fc-field">
-            <label for="fc-currency">Currency label</label>
+            <label for="fc-currency">Currency label (printed only, never converted)</label>
             <input id="fc-currency" name="currency" type="text" value="IDR" maxlength="12">
           </div>
         </div>
@@ -323,7 +326,7 @@
       unit: "pH",
       color: "#6b3fa0",
       beginAtZero: false,
-      hint: "Acidity or alkalinity of the culture. The simulator drifts it up as CO2 is consumed."
+      hint: "Acidity or alkalinity of the culture. In the simulated model, it drifts up as CO2 is consumed."
     },
     {
       key: "light",
@@ -387,6 +390,17 @@
     var notice = el("notice");
     notice.textContent = "";
     notice.hidden = true;
+  }
+
+  function errorDetailText(detail) {
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      return detail.map(function (item) {
+        if (item && typeof item.msg === "string") return item.msg;
+        return JSON.stringify(item);
+      }).join("; ");
+    }
+    return JSON.stringify(detail);
   }
 
   function makeTable(panel) {
@@ -612,7 +626,14 @@
   }
 
   function render(data) {
-    el("sim-banner").hidden = !data.is_simulated;
+    var banner = el("sim-banner");
+    banner.hidden = !data.is_simulated;
+    var bannerDetail = el("sim-banner-detail");
+    if (bannerDetail) {
+      bannerDetail.textContent = data.source === "mixed"
+        ? "Some readings on this page come from the growth model, not from a real reactor."
+        : "These readings come from the growth model, not from a real reactor.";
+    }
 
     var source = SOURCE_LABELS[data.source] || data.source;
     var bits = [data.readings + " readings", "source: " + source];
@@ -671,7 +692,7 @@
       var detail = "";
       try {
         var body = await response.json();
-        if (body && body.detail) detail = String(body.detail);
+        if (body && body.detail) detail = errorDetailText(body.detail);
       } catch (error) {
         /* the error body was not JSON; fall back to the status code */
       }
@@ -803,12 +824,12 @@
       var block = document.createElement("div");
       block.className = "fc-money";
       var title = document.createElement("h4");
-      title.textContent = "Money — your own price inputs, not market data";
+      title.textContent = "Money — your own inputs, not market data";
       block.append(title);
       addForecastLine(block, "Revenue", moneyRangeText(money.revenue, money.currency));
       addForecastLine(block, "Running cost (electricity)",
         fmtNumber(money.running_cost) + " " + money.currency);
-      addForecastLine(block, "Setup cost",
+      addForecastLine(block, "Setup cost (one-off)",
         fmtNumber(money.setup_cost) + " " + money.currency);
       addForecastLine(block, "Net gain", moneyRangeText(money.net_gain, money.currency));
       if (money.payback_days === null || money.payback_days === undefined) {
@@ -822,7 +843,7 @@
       var skipped = document.createElement("p");
       skipped.className = "fc-line";
       skipped.textContent =
-        "No prices were supplied, so revenue, running cost, and payback are skipped.";
+        "No prices were supplied, so the money section is skipped.";
       host.append(skipped);
     }
 
@@ -866,7 +887,7 @@
       var detail = "";
       try {
         var body = await response.json();
-        if (body && body.detail) detail = String(body.detail);
+        if (body && body.detail) detail = errorDetailText(body.detail);
       } catch (error) {
         /* the error body was not JSON; fall back to the status code */
       }
