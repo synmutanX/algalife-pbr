@@ -81,7 +81,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Done when: all files exist, each starts with "What this is / who it is for", and nothing
   claims the device has been built or tested.
 
-- [ ] **Task 11 — README, licences, CI.**
+- [x] **Task 11 — README, licences, CI.**
   Rewrite the top-level `README.md`: one-paragraph pitch (community-owned reactor + open,
   verifiable CO2 data), screenshot PNG, 3-command quickstart with the simulator, project
   status ("simulation + hardware design; hardware build next"), roadmap, folder map,

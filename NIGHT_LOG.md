@@ -248,6 +248,44 @@
   counts. The pH divider maps 5 V to 3.33 V, at the ESP32 pin limit; measure before
   connecting. No physical hardware exists.
 
+### Task 11 — README, licences, CI
+
+- Rewrote `README.md` (170 lines): pitch (community-owned reactor + open, verifiable CO2
+  data), the real dashboard screenshot, Status ("simulation + hardware design; hardware
+  build next", no physical reactor), 3-command quickstart, "what to try next", what it
+  does, how it works with doc links, folder map, "Original v0 sketch lives in `OD/`",
+  roadmap (now/next/later), example report figure, contributing, licences, and a
+  "Ringkasan (Bahasa Indonesia)" section.
+- Added `LICENSE` (MIT, "Copyright (c) 2026 Sofyan"). README states hardware and data
+  licences are to be decided by Sofyan, suggesting CERN-OHL-P and CC-BY-4.0 without
+  choosing.
+- Added `.github/workflows/ci.yml`: on push and pull_request, matrix Python 3.10/3.13,
+  `pip install -e ".[dev]"`, `python -m ruff check .`, `python -m pytest -q`,
+  `contents: read`, concurrency cancel-in-progress.
+- Added `docs/img/dashboard.png` (1280x2000, 256 KB): real headless-Chromium screenshot of
+  `/` after `pbr simulate --device demo-01 --days 7` (676 simulated readings); red
+  SIMULATED DATA banner, five charts with data, forecast panel. Captured by a subagent
+  that installed libnspr4/libnss3/libasound2t64 into `/tmp` (no sudo, system untouched).
+- `pyproject.toml`: `license = {text = "MIT"}`, dev extra pins `ruff==0.17.6`, and
+  `[tool.ruff].extend-exclude = ["OD", "nightlight", "nighlight-server"]` so repo-wide
+  `ruff check .` no longer lints the unmaintained legacy sketches (8 pre-existing errors
+  there, not fixed because those folders must stay unmodified); `target-version = "py310"`.
+- Checks after the last edit: `.venv/bin/ruff check .` -> "All checks passed!";
+  `.venv/bin/python -m pytest -q` -> 291 passed, 1 warning; `ruff check OD nightlight
+  nighlight-server` still reports 8 (confirms the exclude is what makes `.` clean);
+  README's 15 relative links all resolve; only citation is Chisti (2007).
+- Fresh-shell quickstart, tested in a `/tmp` copy with a separate venv, exactly as
+  written: `python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"`
+  (installs ruff 0.17.6), `python -m pbr simulate --device demo-01 --days 7 --db pbr.db`
+  -> 676 stored, `python -m pbr serve` -> `/health` ok, `/` 200 with the banner,
+  `/devices` 676 readings, `/export.csv` 676 rows; `pbr report` wrote a PNG and
+  `pbr forecast --volume-l 20 --days 14` ran with "Money: not calculated".
+- Uncertain: CI has never run (no remote exists, push is forbidden); the workflow is
+  validated by YAML parse + a local run of the same two commands. The README cannot show a
+  clone URL because the final repo name is unknown, so it starts from the repo root.
+  `docs/img/dashboard.png` is a screenshot of simulated data and says so in the banner,
+  its alt text, and the caption.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch

@@ -1,2 +1,170 @@
-# ngulik-IoT
-lagi ngulik dan belajar IoT
+# AlgaLife PBR
+
+An open, low-cost, portable photobioreactor for growing microalgae on rooftops and in small spaces.
+
+AlgaLife PBR is a community-owned photobioreactor project for rooftops, schools, and small
+cooperatives in Indonesia. It grows Spirulina or Chlorella in a small culture volume and logs
+the conditions that matter for growth: light, temperature, pH, optical density, and CO2.
+The data format is open and documented, so a household, a class, or a cooperative can keep its
+own records and check them, including an estimate of how much CO2 the culture fixed. The design
+uses cheap, easy-to-find parts so that a reactor can be built and repaired locally.
+
+![Dashboard from a 7-day simulated run, with a red SIMULATED DATA banner](docs/img/dashboard.png)
+
+The screenshot above shows the dashboard after the quickstart run. Its data is simulated.
+
+## Status
+
+Simulation and hardware design are done; the hardware build is next. No physical reactor has
+been built or tested, and every reading in this repository is simulated model output. Each
+simulated record says so through `source="simulated"`, and the dashboard shows a red
+**SIMULATED DATA** banner. The OD to biomass calibration is a placeholder, 0.4 g/L per OD750
+unit, until a dilution series is done on a real device. Treat all numbers here as illustrative
+model output, not as facts about a real culture.
+
+## Quickstart
+
+From the repository root (Python 3.10 or newer):
+
+```bash
+python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
+python -m pbr simulate --device demo-01 --days 7 --db pbr.db
+python -m pbr serve
+```
+
+Then open http://127.0.0.1:8000/ in a browser. Leave the server running, and press Ctrl+C when
+done. On Windows, activate the environment with `.venv\Scripts\activate` instead of the
+`. .venv/bin/activate` part of the first command.
+
+The first command creates a virtual environment and installs the package plus development
+tools. The second writes seven days of simulated readings to `pbr.db`. The third starts the
+local API and dashboard on port 8000. It binds to 127.0.0.1 only and has no authentication.
+
+With the server still running in another terminal, try:
+
+```bash
+python -m pbr report --db pbr.db --out docs/img/
+python -m pbr forecast --volume-l 20 --days 14
+curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8000/export.csv
+```
+
+## What it does
+
+- **Growth simulator.** `python -m pbr simulate` runs an illustrative logistic model with
+  day/night light, temperature swing, drifting pH, and seeded sensor noise. The presets are
+  starting points, not measurements, and every record is marked `source="simulated"`.
+- **Optical density from blank and sample.** `pbr.od.optical_density(I0, I)` computes
+  `OD = log10(I0 / I)` from a blank (medium only) and a sample reading taken with the same LED
+  and light path. Zero or negative readings are rejected, and results outside the linear range
+  are flagged.
+- **Open data format.** One reading is one row with eight fields: `timestamp`, `device_id`,
+  `quantity`, `value`, `unit`, `source`, `calibration_id`, and `firmware_version`. `source` is
+  mandatory and has no default. See [docs/data-schema.md](docs/data-schema.md) and
+  [docs/data-schema.json](docs/data-schema.json).
+- **SQLite storage.** Readings live in a local SQLite file, with JSON and CSV import/export.
+- **API and dashboard.** The local FastAPI server exposes `GET /health`, `POST /readings`,
+  `GET /readings`, `GET /devices`, `GET /export.csv`, `GET /forecast`, and
+  `GET /api/device/{id}/series`. The dashboard is served at `/`.
+- **CSV export.** `GET /export.csv` returns the stored readings as CSV, so they can be opened
+  in a spreadsheet or checked with other tools.
+- **CO2 estimate.** The estimate assumes 1.83 g CO2 fixed per gram of dry biomass as the
+  central value, with a range of 1.65 to 2.02 g/g from a 45 to 55 percent carbon content
+  (Chisti, 2007). It is an estimate with a range, not a certified carbon credit.
+- **Forecast calculator.** `python -m pbr forecast` estimates biomass, CO2, and money for a
+  planned run. Biomass price, electricity price, power draw, and setup cost are user inputs
+  with no defaults. It is not financial advice.
+
+## How it works
+
+- **Optical density** uses Beer-Lambert, `OD = log10(I0 / I)`, with `I0` from a blank and `I`
+  from the culture. See [docs/optical-density.md](docs/optical-density.md).
+- **Growth** follows a logistic curve with light, temperature, and pH factors, so the simulator
+  reacts to its environment instead of drawing random numbers. See
+  [docs/growth-model.md](docs/growth-model.md).
+- **CO2 fixed** comes from the estimated change in dry biomass, converted with a carbon
+  fraction. See [docs/co2-method.md](docs/co2-method.md). The OD to biomass step uses a
+  placeholder calibration of 0.4 g/L per OD750 unit, marked `is_placeholder: true`; it must be
+  replaced after a dilution series on the real device.
+
+## Folder map
+
+| Path | What is in it |
+| --- | --- |
+| `pbr/` | Python package: data schema, growth model, OD maths, SQLite store, API, CLI, dashboard |
+| `tests/` | pytest suite for the package, API, CLI, and report code |
+| `docs/` | Methods, data format, safety, calibration, and example images |
+| `hardware/` | Reference BOM, wiring, and assembly notes for the 5 L bench reactor |
+| `firmware/` | ESP32 MicroPython logger stub, marked UNTESTED ON HARDWARE |
+| `OD/` | Historical v0 sketch from November 2024, kept unmodified |
+| `nightlight/`, `nighlight-server/` | Earlier sketches, kept unmodified |
+| `logs/` | Overnight runner logs, gitignored |
+
+More detail: [hardware/BOM.md](hardware/BOM.md), [hardware/wiring.md](hardware/wiring.md),
+[hardware/assembly.md](hardware/assembly.md), and [docs/sensors.md](docs/sensors.md).
+
+## Original v0 sketch
+
+`OD/` is the original v0 prototype from November 2024: a pure random-number simulation whose OD
+formula (`2 - I0/I`) is wrong and can produce negative optical density. It is kept unmodified
+for history. The correct method is in [docs/optical-density.md](docs/optical-density.md).
+
+## Roadmap
+
+**Now**
+
+- Simulation, CLI, API, dashboard, reports, and the documented data format.
+- Reference hardware design: parts list, wiring, and assembly notes.
+- A firmware stub that builds records in the open format.
+
+**Next**
+
+- Build the first physical reactor from [hardware/BOM.md](hardware/BOM.md).
+- Calibrate OD to biomass with a dilution series and replace the placeholder calibration.
+- Flash the firmware on an ESP32 and start collecting real measured records.
+
+**Later**
+
+- Replace the illustrative model parameters with values derived from real runs.
+- Consider a trained model only when measured data exist.
+
+## Reports
+
+![Example report figure from a 7-day simulated Spirulina run](docs/img/demo-01-timeseries.png)
+
+Example `python -m pbr report` output from a 7-day simulated Spirulina run. The command writes
+one PNG per device with OD750, temperature, pH, light, and cumulative CO2 charts. Every figure
+states whether its readings are simulated or measured, and the dashboard shows the same series.
+
+## Contributing
+
+- Run the tests: `.venv/bin/python -m pytest -q`
+- Run the linter: `.venv/bin/ruff check .`
+- Keep the honesty rule: simulated records must carry `source="simulated"`, and simulated data
+  must never be relabelled as measured.
+- Open an issue before large changes, so the design stays small and reviewable.
+- The data format is documented in [docs/data-schema.md](docs/data-schema.md); update the
+  schema, the doc, and the tests together when the format changes.
+
+## Licences
+
+Code in this repository is released under the MIT Licence; see [LICENSE](LICENSE). The hardware
+documentation and the data licences are **to be decided by Sofyan**. Suggested options are
+CERN-OHL-P for the hardware and CC-BY-4.0 for documentation and data; neither has been decided.
+BOM prices are rough estimates, so check them locally.
+
+## Ringkasan (Bahasa Indonesia)
+
+AlgaLife PBR adalah photobioreactor murah dan portabel untuk menanam mikroalga (Spirulina atau
+Chlorella) di atap, sekolah, dan koperasi kecil di Indonesia. Alat ini dimiliki bersama oleh
+komunitas dan mencatat kondisi pertumbuhan seperti suhu, pH, cahaya, dan optical density.
+Data disimpan dalam format terbuka, jadi rumah tangga bisa memiliki dan memeriksa datanya
+sendiri, termasuk perkiraan CO2 yang terikat. Saat ini proyek masih di tahap simulasi dan
+desain hardware; belum ada reaktor fisik yang dibangun atau diuji. Semua angka di repositori
+ini adalah keluaran model simulasi, dan setiap catatan simulasi ditandai
+`source="simulated"`. Cara menjalankan dengan cepat, dari folder repo: (1) buat virtualenv dan
+pasang paket, (2) jalankan simulasi 7 hari, (3) jalankan server. Setelah itu buka
+http://127.0.0.1:8000/ di browser, dan tekan Ctrl+C untuk berhenti. Format data terbuka punya
+delapan kolom, dan kolom `source` wajib diisi. Lisensi untuk dokumen hardware dan data belum
+diputuskan Sofyan; usulan sementaranya adalah CERN-OHL-P untuk hardware dan CC-BY-4.0 untuk
+dokumen dan data. Harga di BOM hanyalah perkiraan, jadi periksa harga di toko lokal.

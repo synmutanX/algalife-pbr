@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "pbr"
 version = "0.1.0"
 description = "Open, low-cost photobioreactor: simulation, sensor readings, and reports"
+license = {text = "MIT"}
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -20,7 +21,7 @@ dependencies = [
 dev = [
     "pytest",
     "httpx",
-    "ruff",
+    "ruff==0.17.6",
 ]
 
 [project.scripts]
@@ -36,4 +37,6 @@ include = ["pbr*"]
 testpaths = ["tests"]
 
 [tool.ruff]
+extend-exclude = ["OD", "nightlight", "nighlight-server"]
+target-version = "py310"
 line-length = 100
