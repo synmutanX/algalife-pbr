@@ -45,6 +45,27 @@
   capacity; the plateau test uses 18 days. Kept the illustrative growth rate rather
   than speeding it up to make a 7-day chart look saturated.
 
+### Task 4 — Sensor interface, simulated sensors, hardware stubs
+
+- Added `pbr/sensors/base.py` (`Sensor` ABC + frozen `Reading` with quantity, value,
+  unit, aware timestamp, `source` simulated/measured) and `pbr/sensors/__init__.py`.
+- Added `pbr/sensors/simulated.py`: cursor-based `SimulatedSensor` plus OD750,
+  temperature, pH, and PAR sensors and a `simulated_sensors()` factory; every reading
+  comes from `pbr.model` and is `source="simulated"`.
+- Added `pbr/sensors/drivers/` stubs (`PhotodiodeODSensor`, `DS18B20TemperatureSensor`,
+  `AnalogPHSensor`, `SCD4xCO2Sensor`). Each module starts with `UNTESTED ON HARDWARE`,
+  imports no hardware library, and `read()` raises `NotImplementedError`.
+- Added `firmware/esp32_micropython/main.py`: untested MicroPython logger that POSTs one
+  measured record per sensor to `POST /readings`; pH stays uncalibrated until a two-point
+  calibration is filled in; the stub calls `ntptime.settime()` before logging.
+- Added `tests/test_sensors.py` (18 tests), `tests/test_drivers.py` (4 tests), and
+  `docs/sensors.md`.
+- Checks: `.venv/bin/python -m pytest -q` → 105 passed; `ruff check pbr tests` and
+  `ruff check firmware/esp32_micropython/main.py` clean; firmware byte-compiles.
+- Uncertain: unit labels (`OD750`, `°C`, `pH`, `µmol m-2 s-1`, `ppm`) are display
+  strings, not UCUM; Task 5's schema should reuse them verbatim. The firmware posts a
+  single record per request, so Task 6's `POST /readings` must accept single records.
+
 ## Decisions for Sofyan
 
 - Task 3: the OD750-to-biomass factor (2.5 OD units per g/L) in both presets is a

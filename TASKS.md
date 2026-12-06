@@ -23,7 +23,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Done when: tests show biomass rises then plateaus near X_max, same seed → same output,
   and growth is slower at temperatures far from optimum.
 
-- [ ] **Task 4 — Sensor interface + simulated sensors + hardware stubs.**
+- [x] **Task 4 — Sensor interface + simulated sensors + hardware stubs.**
   `pbr/sensors/base.py` (abstract `Sensor` returning value + unit), `pbr/sensors/simulated.py`
   (reads from the growth simulator), and `pbr/sensors/drivers/` stubs for photodiode/LED OD,
   DS18B20, analog pH, SCD4x — each stub starts with `UNTESTED ON HARDWARE`.
