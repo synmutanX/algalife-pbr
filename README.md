@@ -183,3 +183,7 @@ tekan Ctrl+C untuk berhenti. Format data terbuka punya delapan kolom, dan kolom 
 wajib diisi. Lisensi untuk dokumen hardware dan data belum diputuskan Sofyan; usulan
 sementaranya adalah CERN-OHL-P untuk hardware dan CC-BY-4.0 untuk dokumen dan data. Harga di
 BOM hanyalah perkiraan, jadi periksa harga di toko lokal.
+
+Panduan langkah demi langkah dalam Bahasa Indonesia ada di
+[docs/panduan-id.md](docs/panduan-id.md): cara mencoba simulator, membaca dashboard, arti
+label SIMULATED, ringkasan kalibrasi, kepemilikan data, dan keselamatan.

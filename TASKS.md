@@ -138,7 +138,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Done when: tests cover default-private, publish, unpublish, withdraw and filtered exports,
   and the README quickstart still works (update it for `--publish` if needed).
 
-- [ ] **Task 18 — Panduan Bahasa Indonesia untuk warga non-programmer.**
+- [x] **Task 18 — Panduan Bahasa Indonesia untuk warga non-programmer.**
   Write `docs/panduan-id.md` in plain Bahasa Indonesia: apa ini, untuk siapa, mencoba simulator
   langkah demi langkah, membaca dashboard, arti label SIMULATED, ringkasan kalibrasi,
   kepemilikan data (Task 17), dan keselamatan. Short sentences, no jargon without explanation.

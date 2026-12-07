@@ -440,6 +440,33 @@
   `/devices` lists every device. The flag only decides export membership. There
   is no HTTP publish or delete endpoint, and no confirmation prompt on `withdraw`.
 
+### Task 18 — Panduan Bahasa Indonesia
+
+- Added `docs/panduan-id.md`: what AlgaLife PBR is and who it is for, a
+  step-by-step simulator walkthrough, how to read the dashboard, the meaning of
+  `SIMULATED`, a calibration summary, data ownership (publish, unpublish,
+  withdraw), safety notes, troubleshooting, a glossary, and links to the
+  detailed docs.
+- Linked the guide from the README's "Ringkasan (Bahasa Indonesia)" section.
+- Verification: every command in the guide was run in a fresh copy at
+  `/tmp/panduan-verify` with a new `.venv`, installed with
+  `pip install -e ".[dev]"`. `simulate` stored 676 readings; `serve` answered
+  `/health`, `/` (red SIMULATED DATA banner), and `/export.csv` (677 lines
+  including the header); `report` wrote `docs/img/demo-01-timeseries.png`;
+  `forecast` ran with and without prices; `publish`, `unpublish`, `withdraw`
+  (676 readings deleted), and `serve --port 8001` worked; the missing-database
+  guard printed the exact error quoted in the guide.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 313 passed,
+  1 warning; `.venv/bin/ruff check .` -> clean. All 15 links in the guide and
+  all 20 links in README resolve.
+- Files changed: `docs/panduan-id.md` (new), `README.md`, `TASKS.md`,
+  `NIGHT_LOG.md`.
+- Uncertain: I am not a native Indonesian speaker, so a native speaker should
+  review the wording before the guide is shared widely. Commands, output, and
+  numbers were verified against the current code. The Windows activation line
+  (`.venv\Scripts\activate`) was not run because this machine is Linux; it is
+  the same command already documented in README.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
