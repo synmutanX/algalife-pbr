@@ -467,6 +467,31 @@
   (`.venv\Scripts\activate`) was not run because this machine is Linux; it is
   the same command already documented in README.
 
+### Task 19 — Demo dated today
+
+- `simulate` now defaults `--start` to the current UTC time minus `--days`, so a
+  default 7-day demo ends today. `--start` still accepts an ISO 8601 timestamp for
+  reproducible runs. The library default in `pbr.model.growth` stays fixed at
+  2024-01-01 UTC for direct calls, the forecast, and deterministic tests.
+- Updated every `simulate` CLI test to pass a fixed `--start`, and added a test that
+  the default window is exactly `--days` long and its last reading is within one
+  second of the current UTC time.
+- Regenerated `docs/img/demo-01-timeseries.png` from a fresh 7-day Spirulina run
+  (seed 0, 676 readings, 2026-11-30 04:12 to 2026-12-07 04:12 UTC) and
+  `docs/img/dashboard.png` at 1280x2000 from a headless Chrome screenshot of that
+  database. Both still show the SIMULATED DATA banner.
+- Updated `MORNING_REPORT.md` (the fixed-2024 default is gone) and
+  `docs/dashboard.md` (how to get reproducible timestamps).
+- Files changed: `pbr/__main__.py`, `tests/test_cli.py`, `docs/dashboard.md`,
+  `MORNING_REPORT.md`, `docs/img/demo-01-timeseries.png`, `docs/img/dashboard.png`,
+  `TASKS.md`, `NIGHT_LOG.md`.
+- Checks after the last code edit: `.venv/bin/python -m pytest -q` -> 314 passed,
+  1 warning; `.venv/bin/ruff check .` -> clean. The default run stored 676 readings
+  ending at the current UTC time; both PNGs were opened and inspected.
+- Uncertain: the dashboard screenshot uses this machine's local timezone for chart
+  tick labels (UTC+9), while the report title and the data are UTC. Both images
+  become stale again unless regenerated; that is expected for a dated demo.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -529,3 +554,7 @@
 - Task 17: there is no JSON export over HTTP, so "JSON export" means
   `ReadingStore.export_json`, which now defaults to published devices only. The API
   has no publish or delete endpoint, since it has no authentication.
+
+- Task 19: only the CLI default changed. `pbr.model.growth.simulate` still defaults to
+  2024-01-01 UTC, so direct library calls, the forecast, and tests stay deterministic;
+  pass `start=` for another date.

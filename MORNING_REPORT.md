@@ -94,7 +94,7 @@ The full list is under "Decisions for Sofyan" in [NIGHT_LOG.md](NIGHT_LOG.md). T
 - **API:** no authentication, TLS, or rate limiting; intended for `127.0.0.1` or a trusted LAN.
 - **CI:** the workflow exists but has never run, because there is no remote and pushing was forbidden. Locally, the same two commands pass. Tests have only been run on Python 3.14; the workflow declares 3.10 and 3.13.
 - **Dashboard:** Chart.js comes from a CDN, so the charts need internet access. The number tables still work offline. The report's `--days` window counts back from each device's last reading, not from the current time.
-- **Demo dates:** simulations start at 2024-01-01 UTC by default, so the demo data is not dated today.
+- **Demo dates:** `simulate` starts `--days` before the current UTC time by default, so a default run ends today. Pass `--start TIMESTAMP` for reproducible timestamps.
 
 ## 6. Suggested next step: the first physical reactor
 

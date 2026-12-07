@@ -81,6 +81,9 @@ python -m pbr simulate --device demo-01 --days 7 --preset spirulina --seed 0 --d
 python -m pbr report --db pbr.db --out docs/img/
 ```
 
+By default the run ends at the current UTC time, so the figure is dated today. Add
+`--start 2024-01-01T00:00:00Z` (or another ISO 8601 time) for reproducible timestamps.
+
 It is simulated data, and the figure says so.
 
 ## What a chart does not tell you

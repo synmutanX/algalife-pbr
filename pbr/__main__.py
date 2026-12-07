@@ -8,14 +8,14 @@ import sqlite3
 import sys
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import uvicorn
 
 from . import __version__
 from .forecast import ForecastInput, MechanisticForecaster, Prices, format_forecast
-from .model import DEFAULT_START, PRESETS, growth
+from .model import PRESETS, growth
 from .schema import ReadingRecord, parse_timestamp
 from .sensors import simulated_sensors
 from .storage import ReadingStore
@@ -75,9 +75,9 @@ def build_parser() -> argparse.ArgumentParser:
     simulate_parser.add_argument(
         "--start",
         type=_timestamp,
-        default=DEFAULT_START,
+        default=None,
         metavar="TIMESTAMP",
-        help="ISO 8601 start timestamp (default: %(default)s)",
+        help="ISO 8601 start timestamp (default: --days before the current UTC time)",
     )
     destination = simulate_parser.add_mutually_exclusive_group()
     destination.add_argument(
@@ -288,11 +288,14 @@ def _simulate(args: argparse.Namespace) -> int:
         )
         return 1
     try:
+        start = args.start
+        if start is None:
+            start = datetime.now(timezone.utc) - timedelta(days=args.days)
         simulation = growth.simulate(
             PRESETS[args.preset],
             days=args.days,
             seed=args.seed,
-            start=args.start,
+            start=start,
         )
         records = [
             ReadingRecord(
@@ -308,7 +311,7 @@ def _simulate(args: argparse.Namespace) -> int:
             for sensor in simulated_sensors(simulation)
             for reading in sensor.readings()
         ]
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

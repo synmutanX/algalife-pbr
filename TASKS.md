@@ -146,7 +146,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Done when: the guide exists, every command in it was run and works, and nothing claims the
   reactor has been built or tested.
 
-- [ ] **Task 19 — Demo dated today.**
+- [x] **Task 19 — Demo dated today.**
   Make `simulate` default to starting `--days` before the current UTC time (keep a `--start`
   option for reproducible runs; tests must use a fixed start). Regenerate the committed
   images in `docs/img/` the same way they were made before.

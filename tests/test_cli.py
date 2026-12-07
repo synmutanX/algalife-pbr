@@ -16,6 +16,7 @@ from pbr.forecast import ForecastInput, MechanisticForecaster
 from pbr.storage import ReadingStore
 
 UTC = timezone.utc
+FIXED_START = "2024-01-01T00:00:00Z"
 QUANTITIES = {"optical_density", "temperature", "ph", "light"}
 
 
@@ -33,6 +34,8 @@ def test_simulate_stores_one_day_in_sqlite(
             "simulate",
             "--days",
             "1",
+            "--start",
+            FIXED_START,
             "--device",
             "bioreactor-7",
             "--seed",
@@ -58,7 +61,7 @@ def test_simulate_stores_one_day_in_sqlite(
 def test_simulate_same_seed_is_reproducible(tmp_path: Path) -> None:
     first_path = tmp_path / "first.db"
     second_path = tmp_path / "second.db"
-    common = ["simulate", "--days", "1", "--seed", "42"]
+    common = ["simulate", "--days", "1", "--start", FIXED_START, "--seed", "42"]
 
     assert _run([*common, "--db", str(first_path)]) == 0
     assert _run([*common, "--db", str(second_path)]) == 0
@@ -74,7 +77,7 @@ def test_simulate_same_seed_is_reproducible(tmp_path: Path) -> None:
 def test_simulate_without_storage_says_nothing_was_stored(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert _run(["simulate", "--days", "1"]) == 0
+    assert _run(["simulate", "--days", "1", "--start", FIXED_START]) == 0
 
     captured = capsys.readouterr()
     output = captured.out.lower()
@@ -107,6 +110,24 @@ def test_simulate_start_offset_is_normalised_to_utc(tmp_path: Path) -> None:
     assert records[0].timestamp == datetime(2024, 5, 1, 10, 0, tzinfo=UTC)
     assert records[-1].timestamp == datetime(2024, 5, 2, 10, 0, tzinfo=UTC)
     assert all(record.timestamp.utcoffset() == timedelta(0) for record in records)
+
+
+def test_simulate_default_start_is_days_before_now(tmp_path: Path) -> None:
+    db_path = tmp_path / "dated.db"
+
+    before = datetime.now(UTC)
+    code = _run(["simulate", "--days", "1", "--device", "dated", "--db", str(db_path)])
+    after = datetime.now(UTC)
+
+    assert code == 0
+    with ReadingStore(db_path) as store:
+        records = store.query(device_id="dated")
+
+    first = min(record.timestamp for record in records)
+    last = max(record.timestamp for record in records)
+    assert len(records) == 100
+    assert last - first == timedelta(days=1)
+    assert before - timedelta(seconds=1) <= last <= after + timedelta(seconds=1)
 
 
 def test_simulate_invalid_start_exits_cleanly(
@@ -158,7 +179,19 @@ def test_simulate_posts_one_json_array(capsys: pytest.CaptureFixture[str]) -> No
     thread.start()
     url = f"http://127.0.0.1:{server.server_port}"
     try:
-        code = _run(["simulate", "--days", "1", "--seed", "5", "--post", url])
+        code = _run(
+            [
+                "simulate",
+                "--days",
+                "1",
+                "--start",
+                FIXED_START,
+                "--seed",
+                "5",
+                "--post",
+                url,
+            ]
+        )
     finally:
         server.shutdown()
         server.server_close()
@@ -187,6 +220,8 @@ def test_simulate_db_and_post_are_mutually_exclusive(
         _run(
             [
                 "simulate",
+                "--start",
+                FIXED_START,
                 "--db",
                 str(db_path),
                 "--post",
@@ -353,6 +388,8 @@ def test_simulate_publish_marks_device_published(
             "simulate",
             "--days",
             "1",
+            "--start",
+            FIXED_START,
             "--device",
             "demo-01",
             "--db",
@@ -375,7 +412,7 @@ def test_simulate_publish_requires_db(
 ) -> None:
     monkeypatch.chdir(tmp_path)
 
-    assert _run(["simulate", "--days", "1", "--publish"]) == 1
+    assert _run(["simulate", "--days", "1", "--start", FIXED_START, "--publish"]) == 1
 
     captured = capsys.readouterr()
     assert captured.out == ""
@@ -389,7 +426,19 @@ def test_publish_unpublish_withdraw_round_trip(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     db_path = tmp_path / "round-trip.db"
-    code = _run(["simulate", "--days", "1", "--device", "demo-01", "--db", str(db_path)])
+    code = _run(
+        [
+            "simulate",
+            "--days",
+            "1",
+            "--start",
+            FIXED_START,
+            "--device",
+            "demo-01",
+            "--db",
+            str(db_path),
+        ]
+    )
     assert code == 0
     capsys.readouterr()
 
