@@ -152,7 +152,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   images in `docs/img/` the same way they were made before.
   Done when: a default demo run ends at roughly the current time, tests pass, images updated.
 
-- [ ] **Task 20 — Round 2 report.**
+- [x] **Task 20 — Round 2 report.**
   Append a "Round 2" section to MORNING_REPORT.md: what changed in tasks 14–19, new open
   decisions, and anything that failed.
   Done when: the section exists and every claim matches the repo.

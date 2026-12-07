@@ -492,6 +492,22 @@
   tick labels (UTC+9), while the report title and the data are UTC. Both images
   become stale again unless regenerated; that is expected for a dated demo.
 
+### Task 20 — Round 2 report
+
+- Appended "Round 2" (section 8) to `MORNING_REPORT.md`: a table of tasks 14-19,
+  new open decisions, and the three corrections this round made. Nothing failed.
+- Updated stale Round 1 claims in the same file: 293 -> 314 tests (sections 1, 2, 7),
+  CI now records local runs on 3.10/3.13/3.14, the task count is 20, and the build
+  line says the work continued during the day.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 314 passed, 1
+  warning; `.venv/bin/ruff check .` -> clean; 314 passed on the /tmp venvs for
+  3.10, 3.13 and 3.14; a default `simulate --db` stored 676 readings ending at the
+  current UTC time; `forecast` printed "Money: not calculated (no prices
+  supplied)"; `report` wrote its PNG. Every file path named in the new section
+  exists.
+- Files changed: `MORNING_REPORT.md`, `TASKS.md`, `NIGHT_LOG.md`.
+- Uncertain: the Round 2 open decisions are restated, none resolved.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch

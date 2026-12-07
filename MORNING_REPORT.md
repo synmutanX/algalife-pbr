@@ -3,7 +3,7 @@
 **What this is:** a handover for the overnight AlgaLife PBR build: what exists, how to check it in a few minutes, what is still open, and what to do next.
 **Who it is for:** Sofyan, before deciding what to do with this repository.
 
-**Built:** overnight, 7 December 2026, on branch `overnight/pbr-prototype`. Nothing has been pushed and no remote exists. **No physical reactor has been built or tested. Every reading in this repository is simulated.**
+**Built:** 7 December 2026, overnight and then again during the day, on branch `overnight/pbr-prototype`. Nothing has been pushed and no remote exists. **No physical reactor has been built or tested. Every reading in this repository is simulated.**
 
 ## 1. What was built, by task
 
@@ -23,7 +23,7 @@
 | 12 | Self-review: honesty wording, v0 sign-error correction, SQLite timestamp precision fix, SCD4x command fix, documentation examples corrected | see `NIGHT_LOG.md` |
 | 13 | This report | `MORNING_REPORT.md` |
 
-The package has 293 passing tests and `ruff check .` reports no problems.
+The package has 314 passing tests and `ruff check .` reports no problems.
 
 ## 2. Check it in five minutes
 
@@ -56,7 +56,7 @@ Expected results:
 - `/devices` lists one device, `demo-01`, with 676 readings.
 - `forecast` prints simulated biomass and CO2, with the line `Money: not calculated (no prices supplied)`.
 - `report` writes `/tmp/pbr-report/demo-01-timeseries.png`.
-- The tests report `293 passed, 1 warning`. The warning is a deprecation notice from Starlette's test client, not a failure.
+- The tests report `314 passed, 1 warning`. The warning is a deprecation notice from Starlette's test client, not a failure.
 - `ruff` reports `All checks passed!`.
 
 The committed dashboard screenshot is `docs/img/dashboard.png`; the committed report example is `docs/img/demo-01-timeseries.png`. Both show simulated data.
@@ -92,7 +92,7 @@ The full list is under "Decisions for Sofyan" in [NIGHT_LOG.md](NIGHT_LOG.md). T
 - **CO2:** net change between endpoints only, based on an assumed carbon fraction, with no supply-side accounting. Not a carbon credit.
 - **Forecast:** a scenario band, not a confidence interval; money excludes everything except electricity and a one-off setup cost. No default prices, no currency conversion.
 - **API:** no authentication, TLS, or rate limiting; intended for `127.0.0.1` or a trusted LAN.
-- **CI:** the workflow exists but has never run, because there is no remote and pushing was forbidden. Locally, the same two commands pass. Tests have only been run on Python 3.14; the workflow declares 3.10 and 3.13.
+- **CI:** the workflow exists but has never run, because there is no remote and pushing was forbidden. Locally, the same two commands pass. Tests have been run locally on Python 3.10, 3.13 and 3.14; the workflow declares 3.10 and 3.13.
 - **Dashboard:** Chart.js comes from a CDN, so the charts need internet access. The number tables still work offline. The report's `--days` window counts back from each device's last reading, not from the current time.
 - **Demo dates:** `simulate` starts `--days` before the current UTC time by default, so a default run ends today. Pass `--start TIMESTAMP` for reproducible timestamps.
 
@@ -113,9 +113,61 @@ Read [docs/safety.md](docs/safety.md) before any wet run. Do not power the elect
 ## 7. Where to look
 
 - [README.md](README.md) — pitch, quickstart, folder map, roadmap, Bahasa Indonesia summary.
-- [TASKS.md](TASKS.md) — the overnight checklist, all 13 tasks marked done.
+- [TASKS.md](TASKS.md) — the checklist, all 20 tasks marked done.
 - [NIGHT_LOG.md](NIGHT_LOG.md) — per-task notes, checks, uncertainty, and the full decisions list.
 - [docs/](docs/) — methods: optical density, growth model, data format, sensors, CO2, dashboard, yield calculator, calibration, safety.
 - [hardware/](hardware/) — BOM, wiring, assembly.
 - [firmware/esp32_micropython/main.py](firmware/esp32_micropython/main.py) — UNTESTED ON HARDWARE logger stub.
-- [tests/](tests/) — 293 tests covering the maths, storage, API, CLI, dashboard, report, and forecast.
+- [tests/](tests/) — 314 tests covering the maths, storage, API, CLI, dashboard, report, and forecast.
+
+## 8. Round 2 — second pass, same day
+
+A shorter daytime round followed the overnight build. It checked the overnight work from
+a fresh clone, tested other Python versions, and added three things: a safer pH input,
+owner-controlled publishing, and a guide in Bahasa Indonesia. All six tasks finished;
+none is marked failed. [TASKS.md](TASKS.md) now has 20 tasks ticked, and the suite has
+314 tests, up from 293 at the end of Round 1.
+
+| Task | Result | Main files |
+| --- | --- | --- |
+| 14 | Fresh-clone check: the README quickstart and section 2 above were run in a new clone with a new venv. Every command worked and the regenerated report PNG was byte-identical. One wording error fixed: the `Money: not calculated ...` line is present, but a `Notes:` block follows it | `MORNING_REPORT.md` |
+| 15 | Suite passes on Python 3.10.22, 3.13.18 and 3.14.10, installed with `uv` under `~/.local/share/uv` (no sudo). No code changes were needed | `TASKS.md`, `NIGHT_LOG.md` |
+| 16 | pH divider replaced: 33 kΩ in series and 27 kΩ to ground (E12 values), so 5 V maps to 2.25 V and a 5.25 V supply to 2.36 V. That is below the 3.0 V design limit and keeps the signal out of the non-linear top of the ESP32 ADC range. Firmware now converts ADC counts to board voltage and calibrates pH from volts | `hardware/wiring.md`, `hardware/BOM.md`, `hardware/assembly.md`, `docs/calibration-protocol.md`, `docs/safety.md`, `pbr/sensors/drivers/analog_ph.py`, `firmware/esp32_micropython/main.py`, `tests/test_drivers.py`, `tests/test_firmware_constants.py` |
+| 17 | Publishing is now per device and private by default. New `publish`, `unpublish` and `withdraw` commands; `simulate --publish`; public CSV and JSON exports, and `GET /readings` without a device filter, include published devices only | `pbr/storage.py`, `pbr/api.py`, `pbr/__main__.py`, `docs/data-governance.md`, `README.md`, tests |
+| 18 | Plain-Indonesian guide for non-programmers; every command in it was run in a fresh copy | `docs/panduan-id.md`, `README.md` |
+| 19 | `simulate` now ends at the current UTC time by default; `--start` still pins it. Both committed images were regenerated from a run covering 30 Nov – 7 Dec 2026 (UTC) | `pbr/__main__.py`, `docs/img/`, `docs/dashboard.md`, tests |
+
+Checks after the last Round 2 change: `python -m pytest -q` → 314 passed, 1 warning;
+`ruff check .` → clean; the same suite passes on Python 3.10, 3.13 and 3.14; a default
+7-day `simulate --db` stores 676 readings ending at the current UTC time; `forecast`
+still prints the `Money: not calculated (no prices supplied)` line.
+
+### What did not work or needs a decision
+
+Nothing failed. Three corrections came out of this round: one sentence in section 2 was
+wrong (task 14, fixed), the pH divider sat at the pin limit (task 16, redesigned), and
+the dashboard screenshot and report figure had gone out of date (task 19, regenerated).
+
+New open decisions:
+
+1. **Publishing is a local flag, not access control** (task 17). `GET /readings?device_id=X`,
+   `GET /devices`, the dashboard and `pbr report` still show unpublished devices, because
+   they are the owner's local view. Say if you want the filter there too. There is no
+   publish or delete endpoint over HTTP, because the API has no authentication.
+2. **`withdraw` deletes immediately** (task 17). There is no confirmation prompt, and it
+   cannot recall copies already exported. Keep a `published_only=False` export first if
+   you may want the data again.
+3. **Demo dates are now live** (task 19). A default `simulate` ends at the current time, so
+   the committed images go stale; regenerate them before linking from elsewhere. The
+   library default stays 2024-01-01 for the forecast and tests. The dashboard screenshot's
+   chart labels use this machine's local timezone (UTC+9) while the data and the report
+   title are UTC.
+4. **Dependencies and CI** (task 15). Dependencies are unpinned, so each interpreter got
+   different numpy and matplotlib versions. CI tests 3.10 and 3.13; 3.14 passed locally
+   only. Decide whether to add 3.14 to the workflow or pin versions, once the remote
+   exists.
+5. **Indonesian wording** (task 18). `docs/panduan-id.md` was written by a non-native
+   speaker. Have a native speaker review it before sharing it widely.
+6. **pH divider** (task 16). 33 kΩ / 27 kΩ and the firmware conversion are design values,
+   UNTESTED ON HARDWARE. Measure the divider output before connecting the ESP32, and do
+   the two-point pH calibration on the real board.
