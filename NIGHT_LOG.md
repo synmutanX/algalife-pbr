@@ -359,6 +359,22 @@
   Windows activation (`.venv\Scripts\activate`) was not tested. This commit also carries the
   uncommitted "Round 2" section of `TASKS.md` that was already in the worktree.
 
+### Task 15 — Python 3.10, 3.13 and 3.14
+
+- Installed `uv` into `.venv` (0.13.13), then downloaded uv-managed CPython 3.10.22,
+  3.13.18 and 3.14.10. No sudo; nothing outside `~/.local/share/uv` was touched.
+- Made throwaway venvs `/tmp/pbr-py310`, `/tmp/pbr-py313` and `/tmp/pbr-py314`, installed
+  `-e ".[dev]"` in each, and ran `python -m pytest -q -p no:cacheprovider` from the repo:
+  293 passed on all three (6.8 s, 6.4 s, 6.7 s). The only warnings were Starlette's
+  `httpx` deprecation notice, plus an opentelemetry deprecation from FastAPI on 3.10.
+- No code changes were needed. The package already avoids 3.11+ APIs (`datetime.UTC`,
+  `StrEnum`, `typing.Self`) and converts a trailing `Z` itself because 3.10's
+  `datetime.fromisoformat` rejects it.
+- Files changed: `TASKS.md`, `NIGHT_LOG.md`.
+- Uncertain: dependencies are unpinned, so each interpreter got different versions
+  (numpy 2.2.6 on 3.10 vs 2.5.5 on 3.13; matplotlib 3.10.9 vs 3.11.2). CI still tests
+  only 3.10 and 3.13; 3.14 is verified locally only.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch

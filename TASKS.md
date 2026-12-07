@@ -113,7 +113,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   happens. Delete `/tmp/pbr-verify` afterwards.
   Done when: every expected result in MORNING_REPORT.md section 2 matches reality.
 
-- [ ] **Task 15 — Test on Python 3.10 and 3.13 without sudo.**
+- [x] **Task 15 — Test on Python 3.10 and 3.13 without sudo.**
   `.venv/bin/pip install uv`, then `uv python install 3.10 3.13`, create throwaway venvs in
   `/tmp`, install the package with dev extras and run pytest on each. Fix incompatibilities.
   If Python downloads are impossible (no network), mark this task with ~ and say why.
