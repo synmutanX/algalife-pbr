@@ -341,6 +341,24 @@
 - Uncertain: none. The report repeats the open decisions listed below; it does not
   resolve them.
 
+### Task 14 — Fresh-clone verification
+
+- Cloned committed `HEAD` to `/tmp/pbr-verify`, made a new `.venv`, and followed the README
+  quickstart and MORNING_REPORT.md section 2 exactly in that clone.
+- Verified: install, `simulate` stored 676 readings, server bound `127.0.0.1:8000`,
+  `/health` returned the exact JSON, `/devices` showed one device with 676 readings,
+  `report` wrote the stated PNG path, 293 tests passed with 1 Starlette warning, and
+  `ruff check .` was clean. The dashboard rendered in a browser with the red SIMULATED
+  DATA banner, five charts, and the forecast form. Every command in the README quickstart
+  ran. Regenerating `docs/img/demo-01-timeseries.png` produced a byte-identical file.
+- Fixed: MORNING_REPORT.md section 2 said `forecast` "ends with" the
+  `Money: not calculated (no prices supplied)` line; the output continues with `Notes:`.
+  The sentence now says the line is present. No other command, number, or file name differed.
+- Files changed: `MORNING_REPORT.md`, `TASKS.md`, `NIGHT_LOG.md`.
+- Uncertain: the browser check used omp's headless WebKit with internet for the Chart.js CDN;
+  Windows activation (`.venv\Scripts\activate`) was not tested. This commit also carries the
+  uncommitted "Round 2" section of `TASKS.md` that was already in the worktree.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch

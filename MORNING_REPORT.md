@@ -54,7 +54,7 @@ Expected results:
 
 - `/health` returns `{"status":"ok","version":"0.1.0"}`.
 - `/devices` lists one device, `demo-01`, with 676 readings.
-- `forecast` prints simulated biomass and CO2 and ends with `Money: not calculated (no prices supplied)`.
+- `forecast` prints simulated biomass and CO2, with the line `Money: not calculated (no prices supplied)`.
 - `report` writes `/tmp/pbr-report/demo-01-timeseries.png`.
 - The tests report `293 passed, 1 warning`. The warning is a deprecation notice from Starlette's test client, not a failure.
 - `ruff` reports `All checks passed!`.

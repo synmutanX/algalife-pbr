@@ -103,3 +103,56 @@ Each task lists "Done when" — all of it must be true before you tick it.
   5 minutes, open decisions (licences, repo name, anything in "Decisions for Sofyan"),
   known limitations, and a suggested next step for building the first physical reactor.
   Done when: the file exists and every claim in it matches what is in the repo.
+
+## Round 2 (added 7 Dec, daytime run)
+
+- [x] **Task 14 — Fresh-clone verification.**
+  `git clone ~/project/algalife /tmp/pbr-verify`, then follow the README quickstart and
+  MORNING_REPORT.md section 2 exactly, in that clone, with a new venv. Fix (in the real repo,
+  not the clone) any step, command, number or file name that does not match what actually
+  happens. Delete `/tmp/pbr-verify` afterwards.
+  Done when: every expected result in MORNING_REPORT.md section 2 matches reality.
+
+- [ ] **Task 15 — Test on Python 3.10 and 3.13 without sudo.**
+  `.venv/bin/pip install uv`, then `uv python install 3.10 3.13`, create throwaway venvs in
+  `/tmp`, install the package with dev extras and run pytest on each. Fix incompatibilities.
+  If Python downloads are impossible (no network), mark this task with ~ and say why.
+  Done when: the suite passes on 3.10, 3.13 and 3.14, and NIGHT_LOG.md records the results.
+
+- [ ] **Task 16 — Safer pH input voltage.**
+  The pH divider maps 5 V to 3.33 V, at the ESP32 pin limit, and the ESP32 ADC is non-linear
+  near the top of its range. Redesign the divider with standard E12/E24 resistors so the
+  maximum at the ADC pin is at most 3.0 V. Update hardware/wiring.md, hardware/BOM.md,
+  hardware/assembly.md, the pH driver stub and firmware conversion constants, and their tests.
+  Keep everything marked UNTESTED ON HARDWARE.
+  Done when: docs, constants and tests agree on the new values and tests pass.
+
+- [ ] **Task 17 — Data ownership: publishing is the owner's choice.**
+  Add a per-device publish setting (default: not published). Public exports (`/export.csv`,
+  JSON export, `GET /readings` without a device filter) include only published devices.
+  Add CLI commands to publish, unpublish, and withdraw (delete) one device's data from the
+  local database, and a `--publish` flag on `simulate` for the demo. Write
+  `docs/data-governance.md`: data belongs to whoever runs the reactor, publishing is opt-in,
+  withdrawal is possible at any time, and the data licence is chosen by the owner. No
+  deletion over the HTTP API, because the API has no authentication.
+  Done when: tests cover default-private, publish, unpublish, withdraw and filtered exports,
+  and the README quickstart still works (update it for `--publish` if needed).
+
+- [ ] **Task 18 — Panduan Bahasa Indonesia untuk warga non-programmer.**
+  Write `docs/panduan-id.md` in plain Bahasa Indonesia: apa ini, untuk siapa, mencoba simulator
+  langkah demi langkah, membaca dashboard, arti label SIMULATED, ringkasan kalibrasi,
+  kepemilikan data (Task 17), dan keselamatan. Short sentences, no jargon without explanation.
+  Link it from the README's Ringkasan section.
+  Done when: the guide exists, every command in it was run and works, and nothing claims the
+  reactor has been built or tested.
+
+- [ ] **Task 19 — Demo dated today.**
+  Make `simulate` default to starting `--days` before the current UTC time (keep a `--start`
+  option for reproducible runs; tests must use a fixed start). Regenerate the committed
+  images in `docs/img/` the same way they were made before.
+  Done when: a default demo run ends at roughly the current time, tests pass, images updated.
+
+- [ ] **Task 20 — Round 2 report.**
+  Append a "Round 2" section to MORNING_REPORT.md: what changed in tasks 14–19, new open
+  decisions, and anything that failed.
+  Done when: the section exists and every claim matches the repo.
