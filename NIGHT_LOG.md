@@ -375,6 +375,29 @@
   (numpy 2.2.6 on 3.10 vs 2.5.5 on 3.13; matplotlib 3.10.9 vs 3.11.2). CI still tests
   only 3.10 and 3.13; 3.14 is verified locally only.
 
+### Task 16 — Safer pH input voltage
+
+- Replaced the pH divider's 10 kΩ / 20 kΩ (5.0 V → 3.33 V) with 33 kΩ in series and
+  27 kΩ to ground, both E12 values. Ratio 0.45: 5.0 V → 2.25 V at GPIO35; a 5.25 V
+  supply → 2.36 V. That is below the 3.0 V design limit and keeps the signal out of the
+  non-linear top of the ESP32 ADC range.
+- Updated `hardware/wiring.md` (mermaid, pin table, pH section, power-up checklist),
+  `hardware/BOM.md` (resistor set), `hardware/assembly.md` (new divider build step and
+  voltage-based calibration), `docs/calibration-protocol.md`, `docs/safety.md`, and the
+  stale 3.33 V line in `MORNING_REPORT.md`.
+- Firmware now reconstructs the PH-4502C output voltage from ADC counts
+  (`adc_counts_to_board_voltage`) and calibrates as `pH = slope × board_volts + offset`;
+  the constants are renamed to `PH_SLOPE_PH_PER_VOLT`. The driver stub exposes the same
+  divider constants and `divider_output_voltage()`.
+- Tests: `tests/test_drivers.py` checks E12 membership and that 5.0 V maps to 2.25 V;
+  `tests/test_firmware_constants.py` loads the firmware on CPython and checks that its
+  divider constants and conversion agree with the driver. 297 passed; `ruff check .` clean.
+- Files changed: the hardware docs, calibration protocol, safety page, MORNING_REPORT,
+  driver, firmware, tests, TASKS.md, NIGHT_LOG.md.
+- Uncertain: resistor values and the 3.3 V / 4095-count conversion are design values, not
+  measured. The divider and firmware remain UNTESTED ON HARDWARE. The ADC reference is
+  nominal; actual ESP32 ADC gain varies per board and needs the two-point calibration.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch

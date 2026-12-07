@@ -24,9 +24,9 @@ Read [the safety page](../docs/safety.md) before you start. It covers electricit
 
 **Checkpoint:** every required part is present, the tools work, and you can measure voltage and resistance with the multimeter. You know which physical pin on your board is GPIO25, GPIO34, GPIO4, and GPIO35.
 
-## Stage 1 — Build and check the LED driver and TIA
+## Stage 1 — Build and check the analog circuits
 
-Build the two analog circuits on a breadboard or perfboard. **Check them with a multimeter before connecting the ESP32 GPIOs.** You may power the breadboard from the ESP32's 3.3 V and GND pins, or from a 3.3 V bench supply, with the signal pins still disconnected.
+Build the analog circuits on a breadboard or perfboard. **Check them with a multimeter before connecting the ESP32 GPIOs.** You may power the LED driver and the amplifier from the ESP32's 3.3 V and GND pins, or from a 3.3 V bench supply, with the signal pins still disconnected. The pH board needs its 5 V supply for the divider check below.
 
 ### LED driver
 
@@ -45,6 +45,17 @@ Build the two analog circuits on a breadboard or perfboard. **Check them with a 
 6. Turn the LED on again and shine it at the photodiode. The output should rise toward 3.3 V, not stay at 0 V and not exceed 3.3 V.
 
 **Checkpoint:** the LED switches on and off cleanly, pin 3 is at 0 V, and the amplifier output rises from near 0 V when light reaches the photodiode. Only now connect GPIO25 and GPIO34 to the ESP32. If anything is wrong, fix it before the ESP32 is connected.
+
+### pH input divider
+
+Build this divider before the PH-4502C output is connected to the ESP32, and leave GPIO35 disconnected until you have measured it.
+
+1. Wire the PH-4502C output through 33 kΩ to the GPIO35 node.
+2. Wire 27 kΩ from the GPIO35 node to GND, and 100 nF from the node to GND.
+3. Power the PH-4502C board from 5 V and measure the node with a multimeter. With a 5.0 V board output it should read about 2.25 V. If the board output is 5.25 V, it should read about 2.36 V.
+4. Stop if the reading is above 3.0 V. Check the resistor values, the board supply, and the wiring before connecting GPIO35. The pin must never exceed 3.3 V.
+
+**Checkpoint:** the divider output is at or below 3.0 V. Only then connect it to GPIO35.
 
 ## Stage 2 — Build the black 1 cm optical holder
 
@@ -89,7 +100,7 @@ The enclosure is **splash-resistant, not submersible**. Do not put it in water a
    ```
 
    The default `127.0.0.1` only accepts connections from the same computer. Run the command in the project folder with the virtual environment active. Allow port 8000 through the firewall if needed.
-5. Leave `PH_SLOPE_PH_PER_COUNT` and `PH_OFFSET_PH` as `None` for now. The firmware will skip pH until you fill them in at Stage 5.
+5. Leave `PH_SLOPE_PH_PER_VOLT` and `PH_OFFSET_PH` as `None` for now. The firmware will skip pH until you fill them in at Stage 5.
 6. Open the serial console and reset the board. Watch for the WiFi IP address, the clock message, and any errors.
 7. Check that records arrive at the API. They should carry `source="measured"` and the device id you set.
 
@@ -129,7 +140,8 @@ from machine import ADC, Pin
 adc = ADC(Pin(35))
 adc.atten(ADC.ATTN_11DB)
 counts = sum(adc.read() for _ in range(16)) / 16
-print(counts)
+board_v = counts * 3.3 / 4095 / 0.45
+print(counts, board_v)
 ```
 
 The firmware does not print raw counts; it needs the slope and offset before it reports pH. Use this snippet for each buffer as you work through the steps below.
@@ -138,10 +150,10 @@ The firmware does not print raw counts; it needs the slope and offset before it 
 2. Rinse the probe with distilled water, shake off the drops, and put it in the first buffer. Swirl gently and wait for the reading to settle. Take several stable readings and record their average.
 3. Rinse, then put the probe in the second buffer. Take several stable readings and record their average.
 4. Fit a straight line through the two points:
-   - slope = `(pH_B − pH_A) / (counts_B − counts_A)`
-   - offset = `pH_A − slope × counts_A`
+   - slope = `(pH_B − pH_A) / (V_B − V_A)`, in pH per volt at the PH-4502C output
+   - offset = `pH_A − slope × V_A`
    - The slope may be negative; that is normal. Do not force it positive.
-5. Fill `PH_SLOPE_PH_PER_COUNT` and `PH_OFFSET_PH` in the firmware with those values, then copy the file to the board again and reset.
+5. Fill `PH_SLOPE_PH_PER_VOLT` and `PH_OFFSET_PH` in the firmware with those values, then copy the file to the board again and reset.
 6. Check with the third buffer. A starting acceptance limit is ±0.1 pH; the protocol has the details. If the error is large, clean the probe and repeat.
 7. Keep the probe wet between uses, in pH storage solution. Do not store it in distilled water for long periods.
 

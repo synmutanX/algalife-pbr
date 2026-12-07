@@ -24,7 +24,7 @@ These parts are enough for one logger: ESP32, optical-density circuit, temperatu
 | BPW34 photodiode | 2 | 30,000 | One spare. Wide acceptance angle, so the holder must be light-tight. |
 | MCP6002 dual op-amp | 1 | 12,000 | One half is used for the photodiode amplifier. 3.3 V supply. |
 | 2N2222 NPN transistor | 2 | 4,000 | Low-side switch for the LED. One spare. |
-| Resistor set: 1 kΩ, 4.7 kΩ, 10 kΩ, 1 MΩ | 1 set | 10,000 | Transistor base, LED current limit (10 kΩ), DS18B20 pull-up, amplifier feedback, and the pH divider. Two 10 kΩ in series make the 20 kΩ for the divider. |
+| Resistor set: 1 kΩ, 4.7 kΩ, 10 kΩ, 27 kΩ, 33 kΩ, 1 MΩ | 1 set | 10,000 | Transistor base, LED current limit (10 kΩ), DS18B20 pull-up, amplifier feedback, and the pH divider (33 kΩ in series, 27 kΩ to ground). |
 | Capacitor set: 10 pF, 100 nF | 1 set | 5,000 | 10 pF across the 1 MΩ feedback. 100 nF for the pH divider and op-amp supply decoupling. |
 | DS18B20 waterproof temperature probe | 1 | 22,000 | 1-Wire data on GPIO4, with a 4.7 kΩ pull-up to 3.3 V. |
 | Analog pH probe with PH-4502C board | 1 set | 180,000 | Board needs 5 V. Its output must go through a divider before the ESP32. Two-point calibration is required. |

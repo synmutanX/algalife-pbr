@@ -17,16 +17,42 @@ from __future__ import annotations
 
 from pbr.sensors.base import MEASURED, Reading, Sensor, Source
 
+# pH input divider: PH-4502C output -> 33 kOhm -> ADC pin -> 27 kOhm -> GND.
+# Both resistors are standard E12 values. The ratio is 27 / (33 + 27) = 0.45,
+# so a 5.0 V board output becomes 2.25 V at the pin: below the 3.0 V design
+# limit and below the top of the ESP32 ADC range, where it is non-linear.
+PH_DIVIDER_R_SERIES_OHM = 33_000
+PH_DIVIDER_R_GROUND_OHM = 27_000
+PH_DIVIDER_RATIO = PH_DIVIDER_R_GROUND_OHM / (PH_DIVIDER_R_SERIES_OHM + PH_DIVIDER_R_GROUND_OHM)
+PH_BOARD_OUTPUT_MAX_V = 5.0
+PH_ADC_PIN_MAX_V = PH_BOARD_OUTPUT_MAX_V * PH_DIVIDER_RATIO
+
+
+def divider_output_voltage(board_voltage: float) -> float:
+    """Return the ADC-pin voltage for a given PH-4502C output voltage.
+
+    Raises:
+        ValueError: if ``board_voltage`` is negative.
+    """
+    if board_voltage < 0:
+        raise ValueError("board output voltage must not be negative")
+    return board_voltage * PH_DIVIDER_RATIO
+
 
 class AnalogPHSensor(Sensor):
     """Stub for an analog pH probe on an ADC pin.
 
+    The probe's PH-4502C board runs on 5 V. Its output goes through the
+    33 kOhm / 27 kOhm divider defined above before the ADC pin.
+
     Args:
-        adc_pin: Board pin connected to the probe's analog output.
-        slope: pH per ADC count from a two-point calibration. Not a default:
-            ``None`` means the probe is uncalibrated.
-        offset: pH intercept from the same two-point calibration. Not a
-            default: ``None`` means the probe is uncalibrated.
+        adc_pin: Board pin connected to the divider output.
+        slope: pH per volt at the PH-4502C output, from a two-point
+            calibration. Not a default: ``None`` means the probe is
+            uncalibrated.
+        offset: pH at 0 V at the PH-4502C output, from the same two-point
+            calibration. Not a default: ``None`` means the probe is
+            uncalibrated.
     """
 
     quantity = "ph"

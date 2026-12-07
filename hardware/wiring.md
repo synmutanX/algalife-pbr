@@ -25,7 +25,7 @@ flowchart LR
     ESP32 -->|"3.3 V"| TIA
     DS["DS18B20 probe"] -->|"GPIO4, 4.7 kOhm pull-up"| ESP32
     PH["pH probe"] --> PHB["pH conditioner<br/>PH-4502C board, 5 V"]
-    PHB --> DIV["divider<br/>10 kOhm series, 20 kOhm to GND"]
+    PHB --> DIV["divider<br/>33 kOhm series, 27 kOhm to GND"]
     DIV -->|"GPIO35, ADC1"| ESP32
     USB -->|"5 V"| PHB
     SCD["SCD40 or SCD41<br/>optional"] -->|"I2C, GPIO21 and GPIO22"| ESP32
@@ -43,7 +43,7 @@ These are the only signal connections to the ESP32. The firmware uses the same c
 | Optical-density LED drive | GPIO25 | Output. HIGH turns the LED on through the 2N2222. |
 | Photodiode amplifier output | GPIO34 (ADC1_CH6) | Analog input only. No output driver and no pull-up. Near 0 V in the dark; rises with light. |
 | DS18B20 data | GPIO4 | 1-Wire data, bidirectional. 4.7 kΩ pull-up to 3.3 V. |
-| pH board output through divider | GPIO35 (ADC1_CH7) | Analog input only. Must never go above 3.3 V. |
+| pH board output through divider | GPIO35 (ADC1_CH7) | Analog input only. Design maximum 2.25 V at a 5.0 V board output. Never above 3.3 V. |
 | CO2 sensor SDA | GPIO21 | I2C data, 3.3 V. Optional sensor. |
 | CO2 sensor SCL | GPIO22 | I2C clock, 3.3 V. Optional sensor. |
 
@@ -137,20 +137,21 @@ DQ ── 4.7 kΩ ── 3.3 V
 
 ### pH input
 
-The PH-4502C board runs on 5 V, and its output can approach 5 V. The ESP32 pin must never see more than 3.3 V.
+The PH-4502C board runs on 5 V, and its output can approach 5 V. The ESP32 pin must never see more than 3.3 V. The ESP32 ADC is also non-linear near the top of its range, so the design keeps the signal well below 3.3 V.
 
 ```
-PH-4502C output ── 10 kΩ ── GPIO35 node
-GPIO35 node ── 20 kΩ ── GND
+PH-4502C output ── 33 kΩ ── GPIO35 node
+GPIO35 node ── 27 kΩ ── GND
 GPIO35 node ── 100 nF ── GND
 PH-4502C VCC ── 5 V
 PH-4502C GND ── common ground
 ```
 
-- The divider ratio is `20 / (10 + 20) = 2/3`. With exactly 5.0 V in, the output is 3.33 V. That is the design maximum, and it is already above 3.3 V by a small margin, so **measure the divider output with a multimeter before connecting GPIO35**.
-- If the voltage reading is above 3.3 V, stop. Check the resistor values, the board supply, and the wiring. A larger series resistor or a smaller lower resistor will reduce the voltage, but recalculate and measure again.
+- The divider ratio is `27 / (33 + 27) = 0.45`. With exactly 5.0 V in, the output is 2.25 V. With a 5.25 V supply, 5 % high, it is 2.36 V. Both are below the **3.0 V design limit** and well below the 3.3 V pin limit. This also keeps the pH signal out of the ADC's non-linear top range.
+- 33 kΩ and 27 kΩ are standard E12 values, found in most resistor kits. The divider draws about 0.08 mA from the pH board, which is negligible.
+- **Measure the divider output with a multimeter before connecting GPIO35.** It must be at or below 3.0 V. Do not connect it if it is above 3.3 V. If the reading is high, check the resistor values, the board supply, and the wiring; do not swap resistors by guesswork.
 - **Never feed 5 V directly to an ESP32 pin.**
-- The firmware has `PH_SLOPE_PH_PER_COUNT` and `PH_OFFSET_PH` deliberately set to `None`. Until you fill them in, the firmware prints a warning and skips pH.
+- The firmware has `PH_SLOPE_PH_PER_VOLT` and `PH_OFFSET_PH` deliberately set to `None`. The calibration is fitted against the PH-4502C output voltage reconstructed from the ADC counts, not against raw counts. Until you fill both in, the firmware prints a warning and skips pH.
 - Calibrate with two buffers, for example pH 7 and pH 4. Rinse the probe with distilled water between buffers. A third buffer, such as pH 10, is a useful check. The procedure is in [the calibration protocol](../docs/calibration-protocol.md).
 - The trimpots on the PH-4502C board adjust gain and offset. They are not a substitute for buffer calibration; set them as the board instructions say, then calibrate in firmware.
 
@@ -200,7 +201,7 @@ The LED is near-infrared. **Do not stare into it**, even if it looks dim. The ey
 Check these before the ESP32 is powered:
 
 - With the USB adapter unplugged, check that 3.3 V and GND are not shorted, and that 5 V and GND are not shorted.
-- Power only the PH-4502C board from 5 V, with GPIO35 still disconnected, and check that the divider output is at or below 3.3 V.
+- Power only the PH-4502C board from 5 V, with GPIO35 still disconnected, and check that the divider output is at or below 3.0 V.
 - Check that the BPW34 anode goes to GND and the cathode goes to the amplifier input.
 - Check that MCP6002 pin 3 is tied to GND, not to a divider.
 - Check that the LED anode goes through 10 kΩ to 3.3 V, and the cathode goes to the transistor collector.

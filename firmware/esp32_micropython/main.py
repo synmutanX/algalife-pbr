@@ -34,10 +34,19 @@ I2C_SCL_PIN = 22
 SCD4X_I2C_ADDRESS = 0x62
 ADC_SAMPLES = 16
 
-# Analog pH calibration: two-point calibration inputs, NOT defaults. These are
-# deliberately unset. Measure two pH buffers, fit pH = slope * counts + offset,
-# and fill both values in before expecting a pH reading. Slope is pH per ADC count.
-PH_SLOPE_PH_PER_COUNT = None
+# Analog pH input: PH-4502C output -> 33 kOhm -> GPIO35 -> 27 kOhm -> GND.
+# Ratio 0.45: a 5.0 V board output becomes 2.25 V at the pin, below the 3.0 V
+# design limit and below the ADC range top where the converter is non-linear.
+PH_DIVIDER_R_SERIES_OHM = 33000
+PH_DIVIDER_R_GROUND_OHM = 27000
+PH_DIVIDER_RATIO = PH_DIVIDER_R_GROUND_OHM / (PH_DIVIDER_R_SERIES_OHM + PH_DIVIDER_R_GROUND_OHM)
+ADC_VREF_V = 3.3
+ADC_MAX_COUNTS = 4095
+
+# Two-point calibration inputs, NOT defaults. Calibrate against the PH-4502C
+# output voltage: pH = slope * board_volts + offset. Both are deliberately
+# unset; measure two pH buffers and fit the line before expecting a pH value.
+PH_SLOPE_PH_PER_VOLT = None
 PH_OFFSET_PH = None
 
 # SCD4x commands from the Sensirion interface description.
@@ -170,16 +179,23 @@ def read_photodiode_od(blank_counts):
     return math.log10(blank_counts / sample_counts)
 
 
+def adc_counts_to_board_voltage(counts):
+    """Convert averaged ADC counts to the PH-4502C output voltage."""
+    pin_volts = counts * ADC_VREF_V / ADC_MAX_COUNTS
+    return pin_volts / PH_DIVIDER_RATIO
+
+
 def read_analog_ph():
     """Read the analog pH probe; refuses to invent values without calibration."""
     from machine import ADC, Pin
 
-    if PH_SLOPE_PH_PER_COUNT is None or PH_OFFSET_PH is None:
+    if PH_SLOPE_PH_PER_VOLT is None or PH_OFFSET_PH is None:
         print("WARNING: analog pH calibration is not set; skipping pH")
         raise RuntimeError("pH calibration is not set; run a two-point calibration")
     adc = ADC(Pin(PH_ADC_PIN))
     adc.atten(ADC.ATTN_11DB)
-    return PH_SLOPE_PH_PER_COUNT * _mean_adc_counts(adc) + PH_OFFSET_PH
+    board_volts = adc_counts_to_board_voltage(_mean_adc_counts(adc))
+    return PH_SLOPE_PH_PER_VOLT * board_volts + PH_OFFSET_PH
 
 
 def _scd4x_command(i2c, command):

@@ -101,7 +101,7 @@ The calibration must match the actual build. The reference design is:
 | OD LED | 750 nm 5 mm LED. GPIO25 → 1 kΩ → 2N2222 base; emitter to GND; collector to LED cathode; LED anode → 10 kΩ → 3V3. |
 | OD detector | BPW34: anode to GND, cathode to the MCP6002 inverting input. Non-inverting input tied to GND (0 V virtual ground). Feedback 1 MΩ + 10 pF. Op-amp V+ to 3V3, V− to GND. Output to GPIO34 (ADC1_CH6, input-only). Near 0 V in the dark; rises with light. |
 | OD holder | Black, light-tight holder with a fixed 1.0 cm path. |
-| pH | PH-4502C board on 5 V. 10 kΩ from board output to GPIO35 (ADC1_CH7, input-only); 20 kΩ from GPIO35 to GND; 100 nF from GPIO35 to GND. |
+| pH | PH-4502C board on 5 V. 33 kΩ from board output to GPIO35 (ADC1_CH7, input-only); 27 kΩ from GPIO35 to GND; 100 nF from GPIO35 to GND. A 5.0 V board output becomes 2.25 V at the pin. |
 | Temperature | Waterproof DS18B20. VDD to 3V3, GND to GND, DQ to GPIO4 with a 4.7 kΩ pull-up to 3V3. |
 | Optional CO2 | SCD40/SCD41 breakout on I2C, 3V3, SDA GPIO21, SCL GPIO22, address 0x62. |
 | Ground | Common ground star at the ESP32 GND. |
@@ -439,12 +439,14 @@ constant when you deploy that calibration. The firmware starts with
 ## 6. pH two-point calibration
 
 The pH probe connects to a PH-4502C board. The board runs from 5 V. Its output goes
-through a divider (10 kΩ from the board output to GPIO35, 20 kΩ from GPIO35 to ground,
-100 nF from GPIO35 to ground), so a 5 V board output maps to at most 3.33 V, which is
-close to the 3.3 V pin limit. **Verify with a multimeter that the divider output is no
-more than 3.3 V before connecting it to the ESP32.** If it is higher, stop and fix the
-divider. Never feed 5 V directly to an ESP32 pin. Power down before changing wiring. See
-[the wiring guide](../hardware/wiring.md).
+through a divider (33 kΩ from the board output to GPIO35, 27 kΩ from GPIO35 to ground,
+100 nF from GPIO35 to ground). The ratio is 27 / (33 + 27) = 0.45, so a 5.0 V board
+output becomes 2.25 V at the pin; a 5.25 V supply gives 2.36 V. That is below the
+3.0 V design limit and well below the 3.3 V pin limit, and it keeps the signal out of
+the non-linear top of the ESP32 ADC range. **Verify with a multimeter that the divider
+output is no more than 3.0 V before connecting it to the ESP32.** If it is higher, stop
+and fix the divider. Never feed 5 V directly to an ESP32 pin. Power down before changing
+wiring. See [the wiring guide](../hardware/wiring.md).
 
 ### Choose the buffers
 
@@ -468,22 +470,24 @@ the third check instead.
 3. Rinse the probe with distilled water, blot it gently (do not wipe the bulb), and
    place it in the first buffer. Stir gently and wait for the reading to stabilise.
 4. Record the ADC counts. Take at least three stable counts and use their mean, not a
-   single sample. Note the counts, not only a converted pH.
+   single sample. Convert the mean to the PH-4502C output voltage:
+   `V = counts × 3.3 / 4095 / 0.45`. Note both the counts and the voltage.
 5. Repeat with the second buffer. Rinse between buffers.
 6. Fit the line:
 
    ```
-   slope  = (pH_B − pH_A) / (counts_B − counts_A)
-   offset = pH_A − slope × counts_A
-   pH     = slope × counts + offset
+   slope  = (pH_B − pH_A) / (V_B − V_A)
+   offset = pH_A − slope × V_A
+   pH     = slope × V + offset
    ```
 
-   The slope is in pH per ADC count. It may be negative. That is normal; it depends on
-   the probe and the board's output direction. Do not force a positive slope.
+   The slope is in pH per volt at the PH-4502C output. It may be negative. That is
+   normal; it depends on the probe and the board's output direction. Do not force a
+   positive slope.
 7. Check the third buffer. Convert its counts with the fitted line. **Accept the
    calibration only if the predicted pH is within ±0.1 pH of the buffer label.** If it
    is not, clean the probe, check the divider voltage, use fresh buffers, and redo.
-8. Store the slope and offset in the firmware constants `PH_SLOPE_PH_PER_COUNT` and
+8. Store the slope and offset in the firmware constants `PH_SLOPE_PH_PER_VOLT` and
    `PH_OFFSET_PH` near the top of `firmware/esp32_micropython/main.py`. Until both are
    set, the reference firmware prints a warning and skips pH; it deliberately does not
    invent a value.

@@ -119,7 +119,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   If Python downloads are impossible (no network), mark this task with ~ and say why.
   Done when: the suite passes on 3.10, 3.13 and 3.14, and NIGHT_LOG.md records the results.
 
-- [ ] **Task 16 — Safer pH input voltage.**
+- [x] **Task 16 — Safer pH input voltage.**
   The pH divider maps 5 V to 3.33 V, at the ESP32 pin limit, and the ESP32 ADC is non-linear
   near the top of its range. Redesign the divider with standard E12/E24 resistors so the
   maximum at the ADC pin is at most 3.0 V. Update hardware/wiring.md, hardware/BOM.md,

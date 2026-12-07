@@ -37,7 +37,7 @@ Do these checks before you connect a new board and before you power up a changed
 
 - **Disconnect power before changing wiring.** Unplug USB and mains. Wait a few seconds for capacitors to discharge.
 - **Verify 3.3 V and 5 V with a multimeter.** Measure each rail at the board where it is used. Do not assume a label or a coloured wire is correct.
-- **The pH board output must go through the 10 kOhm / 20 kOhm divider to the 3.3 V ADC (the ESP32's analog input).** The PH-4502C board runs from 5 V. Its output can be close to 5 V. The divider (10 kOhm in series, 20 kOhm to ground, 100 nF to ground) brings 5 V down to at most 3.33 V at GPIO35. Measure the divider output with a multimeter before you connect it. Never feed 5 V to an ESP32 pin.
+- **The pH board output must go through the 33 kOhm / 27 kOhm divider to the 3.3 V ADC (the ESP32's analog input).** The PH-4502C board runs from 5 V. Its output can be close to 5 V. The divider (33 kOhm in series, 27 kOhm to ground, 100 nF to ground) brings 5 V down to 2.25 V at GPIO35, below the 3.0 V design limit. Measure the divider output with a multimeter before you connect it. Never feed 5 V to an ESP32 pin.
 - **Use a common ground.** Join the grounds at one star point (one central ground point) at the ESP32 GND. A missing ground makes readings float and can damage boards.
 - **Use ADC1 only (GPIO 32–39).** The ESP32 has two analog input groups, and ADC2 conflicts with WiFi. GPIO34 and GPIO35 are input-only.
 - **Do not exceed ESP32 pin current.** A GPIO pin is a logic signal, not a power output. The 750 nm LED is switched by a 2N2222 transistor, not driven directly from a pin. Use a fuse or a current-limited supply for the LED.
@@ -49,7 +49,7 @@ Do these checks before you connect a new board and before you power up a changed
 | --- | --- | --- |
 | 5 V | USB input, PH-4502C VCC | Measure at the board input. Never connect 5 V to an ESP32 GPIO. |
 | 3.3 V | ESP32, MCP6002, DS18B20, SCD4x, LED anode | Measure at the ESP32 3V3 pin. |
-| Divided pH signal | PH-4502C output → divider → GPIO35 | Must be 3.3 V or less at GPIO35. |
+| Divided pH signal | PH-4502C output → divider → GPIO35 | Must be 3.0 V or less at GPIO35 by design, and never above 3.3 V. |
 
 The full pin list and the expected readings are in [wiring](../hardware/wiring.md). For the pH two-point procedure and the OD blank procedure, follow [the calibration protocol](calibration-protocol.md). A calibration is not a safety check, but it does force you to confirm the wiring and the signal range.
 

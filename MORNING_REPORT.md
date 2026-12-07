@@ -81,7 +81,7 @@ The full list is under "Decisions for Sofyan" in [NIGHT_LOG.md](NIGHT_LOG.md). T
 5. **Calibration and carbon numbers.** Replace the placeholder slope and intercept only after a real dilution series, and narrow the 45–55 % carbon band only with a measured carbon content. The CO2 estimate uses the first and last OD reading, so it measures net change; say if you want an option that sums positive increases.
 6. **Demo growth speed.** The 7-day Spirulina run reaches about 0.77 g/L of a 1.2 g/L carrying capacity; the plateau is at about day 18. This was left illustrative rather than sped up for a prettier chart.
 7. **Forecast assumptions.** The low/high band is ±20 % on the maximum growth rate, not a confidence interval. Payback assumes the same batch repeats and ignores labour, consumables, depreciation, taxes, and financing.
-8. **Hardware values to confirm.** The design uses a 0 V reference for the photodiode amplifier, a 10 kΩ LED resistor, and a 1 MΩ feedback resistor. The pH divider maps 5 V to 3.33 V, which is at the ESP32 pin limit. These values have not been tested on a board. BOM prices are estimates, not quotes.
+8. **Hardware values to confirm.** The design uses a 0 V reference for the photodiode amplifier, a 10 kΩ LED resistor, and a 1 MΩ feedback resistor. The pH divider maps 5 V to 2.25 V, below both the 3.0 V design limit and the 3.3 V pin limit. These values have not been tested on a board. BOM prices are estimates, not quotes.
 9. **Old databases.** SQLite timestamps now use fixed-width microseconds so text order matches time order. There is no old database in the repository; if you have one, re-import its JSON or CSV export.
 
 ## 5. Known limitations
