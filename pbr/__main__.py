@@ -9,6 +9,7 @@ import sys
 import urllib.error
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 
 import uvicorn
 
@@ -99,7 +100,58 @@ def build_parser() -> argparse.ArgumentParser:
         default=f"sim-{__version__}",
         help="firmware/simulator version recorded with every reading (default: %(default)s)",
     )
+
+    simulate_parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="also publish the device after storing (requires --db)",
+    )
     simulate_parser.set_defaults(handler=_simulate)
+
+    publish_parser = subparsers.add_parser(
+        "publish",
+        help="mark a device as published in a local database",
+        description="Mark a device as published so its readings can appear in public exports.",
+    )
+    publish_parser.add_argument("device", metavar="DEVICE", help="device id to publish")
+    publish_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="SQLite database to update (default: %(default)s)",
+    )
+    publish_parser.set_defaults(handler=_publish)
+
+    unpublish_parser = subparsers.add_parser(
+        "unpublish",
+        help="exclude a device from public exports",
+        description="Unpublish a device; its readings stay stored but leave public exports.",
+    )
+    unpublish_parser.add_argument("device", metavar="DEVICE", help="device id to unpublish")
+    unpublish_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="SQLite database to update (default: %(default)s)",
+    )
+    unpublish_parser.set_defaults(handler=_unpublish)
+
+    withdraw_parser = subparsers.add_parser(
+        "withdraw",
+        help="delete a device's readings and publish setting",
+        description=(
+            "Delete every stored reading for a device and its publish setting. "
+            "Other devices are untouched."
+        ),
+    )
+    withdraw_parser.add_argument("device", metavar="DEVICE", help="device id to withdraw")
+    withdraw_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="SQLite database to update (default: %(default)s)",
+    )
+    withdraw_parser.set_defaults(handler=_withdraw)
 
     serve_parser = subparsers.add_parser(
         "serve",
@@ -229,6 +281,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _simulate(args: argparse.Namespace) -> int:
     """Run one simulation and store, post, or summarize its readings."""
+    if args.publish and args.db is None:
+        print(
+            "error: --publish requires --db; publishing is a local database setting",
+            file=sys.stderr,
+        )
+        return 1
     try:
         simulation = growth.simulate(
             PRESETS[args.preset],
@@ -264,10 +322,13 @@ def _simulate(args: argparse.Namespace) -> int:
         try:
             with ReadingStore(args.db) as store:
                 inserted = store.insert_many(records)
+                if args.publish:
+                    store.set_published(args.device)
         except (OSError, sqlite3.Error) as exc:
             print(f"error: could not write {args.db}: {exc}", file=sys.stderr)
             return 1
-        print(f"{summary}; stored {inserted} in {args.db}")
+        published_suffix = "; device published" if args.publish else ""
+        print(f"{summary}; stored {inserted} in {args.db}{published_suffix}")
         return 0
 
     if args.post is not None:
@@ -314,6 +375,54 @@ def _post(url: str, records: list[ReadingRecord], summary: str) -> int:
         return 1
 
     print(f"{summary}; posted to {endpoint}; server inserted {inserted}")
+    return 0
+
+
+def _missing_database(path: str) -> bool:
+    if Path(path).exists():
+        return False
+    print(f"error: database {path} does not exist", file=sys.stderr)
+    return True
+
+
+def _apply_publication(args: argparse.Namespace, published: bool) -> int:
+    """Set one device's publish flag and report the result."""
+    if _missing_database(args.db):
+        return 1
+    try:
+        with ReadingStore(args.db) as store:
+            store.set_published(args.device, published)
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if published:
+        print(f"device {args.device!r}: published; its readings can appear in public exports")
+    else:
+        print(f"device {args.device!r}: unpublished; excluded from public exports")
+    return 0
+
+
+def _publish(args: argparse.Namespace) -> int:
+    """Mark a device as published."""
+    return _apply_publication(args, True)
+
+
+def _unpublish(args: argparse.Namespace) -> int:
+    """Exclude a device from public exports."""
+    return _apply_publication(args, False)
+
+
+def _withdraw(args: argparse.Namespace) -> int:
+    """Delete a device's readings and publish setting."""
+    if _missing_database(args.db):
+        return 1
+    try:
+        with ReadingStore(args.db) as store:
+            deleted = store.withdraw(args.device)
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"device {args.device!r}: withdrew {deleted} readings and its publish setting")
     return 0
 
 

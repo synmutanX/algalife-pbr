@@ -5,8 +5,11 @@ ISO 8601 UTC text, so string comparison is also chronological. JSON export is
 a list of schema-valid reading objects; CSV export has one header row and the
 fields in ``FIELDS`` order. Both exports can be imported back.
 
-Storage does not make data trustworthy: a record with ``source="simulated"``
-is labelled simulated model output, not a measurement from a real reactor.
+Devices are private until explicitly published. Exports default to the public
+view (published devices only); pass ``published_only=False`` for a full local
+backup. Storage does not make data trustworthy: a record with
+``source="simulated"`` is labelled simulated model output, not a measurement
+from a real reactor.
 """
 
 from __future__ import annotations
@@ -54,6 +57,10 @@ CREATE TABLE IF NOT EXISTS readings (
 CREATE INDEX IF NOT EXISTS readings_device_quantity_time
     ON readings (device_id, quantity, timestamp);
 CREATE INDEX IF NOT EXISTS readings_time ON readings (timestamp);
+CREATE TABLE IF NOT EXISTS devices (
+    device_id TEXT PRIMARY KEY,
+    published INTEGER NOT NULL DEFAULT 0 CHECK (published IN (0, 1))
+);
 """
 
 _INSERT = """
@@ -66,14 +73,16 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 _SELECT = f"SELECT {', '.join(FIELDS)} FROM readings"
 
 _DEVICES = """
-SELECT device_id,
+SELECT r.device_id,
        COUNT(*) AS readings,
-       MIN(timestamp) AS first_timestamp,
-       MAX(timestamp) AS last_timestamp,
-       GROUP_CONCAT(DISTINCT quantity) AS quantities
-FROM readings
-GROUP BY device_id
-ORDER BY device_id
+       MIN(r.timestamp) AS first_timestamp,
+       MAX(r.timestamp) AS last_timestamp,
+       GROUP_CONCAT(DISTINCT r.quantity) AS quantities,
+       COALESCE(d.published, 0) AS published
+FROM readings AS r
+LEFT JOIN devices AS d ON d.device_id = r.device_id
+GROUP BY r.device_id
+ORDER BY r.device_id
 """
 
 
@@ -116,6 +125,12 @@ def _csv_row(record: ReadingRecord) -> dict[str, object]:
     return row
 
 
+def _device_key(device_id: str) -> str:
+    if not isinstance(device_id, str) or not device_id.strip():
+        raise ValueError("device_id must be a non-empty string")
+    return device_id
+
+
 @dataclass(frozen=True)
 class DeviceSummary:
     """Aggregate of one device's readings."""
@@ -125,6 +140,7 @@ class DeviceSummary:
     first_timestamp: datetime
     last_timestamp: datetime
     quantities: tuple[str, ...]
+    published: bool = False
 
 
 class ReadingStore:
@@ -171,6 +187,36 @@ class ReadingStore:
         row = self._connection.execute("SELECT COUNT(*) FROM readings").fetchone()
         return int(row[0])
 
+    def set_published(self, device_id: str, published: bool = True) -> None:
+        """Publish or unpublish one device; unpublished is the default."""
+        key = _device_key(device_id)
+        with self._connection:
+            self._connection.execute(
+                """
+                INSERT INTO devices (device_id, published) VALUES (?, ?)
+                ON CONFLICT(device_id) DO UPDATE SET published = excluded.published
+                """,
+                (key, int(published)),
+            )
+
+    def is_published(self, device_id: str) -> bool:
+        """Return whether the device is published (False if no row exists)."""
+        key = _device_key(device_id)
+        row = self._connection.execute(
+            "SELECT published FROM devices WHERE device_id = ?", (key,)
+        ).fetchone()
+        return bool(row[0]) if row is not None else False
+
+    def withdraw(self, device_id: str) -> int:
+        """Delete one device's readings and publish row; return readings deleted."""
+        key = _device_key(device_id)
+        with self._connection:
+            deleted = self._connection.execute(
+                "DELETE FROM readings WHERE device_id = ?", (key,)
+            ).rowcount
+            self._connection.execute("DELETE FROM devices WHERE device_id = ?", (key,))
+        return deleted
+
     def query(
         self,
         *,
@@ -179,14 +225,21 @@ class ReadingStore:
         start: TimestampLike | None = None,
         end: TimestampLike | None = None,
         limit: int | None = None,
+        published_only: bool = False,
     ) -> list[ReadingRecord]:
         """Return readings ordered by timestamp, optionally filtered.
 
         ``start`` and ``end`` are inclusive and may be datetimes or ISO 8601
         strings in any timezone. ``limit`` caps the number of rows returned.
+        With ``published_only``, only readings from published devices are
+        returned.
         """
         clauses: list[str] = []
         params: list[object] = []
+        if published_only:
+            clauses.append(
+                "device_id IN (SELECT device_id FROM devices WHERE published = 1)"
+            )
         if device_id is not None:
             clauses.append("device_id = ?")
             params.append(device_id)
@@ -226,22 +279,31 @@ class ReadingStore:
                 first_timestamp=parse_timestamp(row["first_timestamp"]),
                 last_timestamp=parse_timestamp(row["last_timestamp"]),
                 quantities=tuple(sorted(str(row["quantities"]).split(","))),
+                published=bool(row["published"]),
             )
             for row in rows
         ]
 
-    def export_json(self, destination: TextTarget) -> int:
-        """Write all readings as a JSON array; return the number written."""
-        records = self.query()
+    def export_json(self, destination: TextTarget, *, published_only: bool = True) -> int:
+        """Write readings as a JSON array; return the number written.
+
+        The default is the public export, which includes published devices
+        only. Pass ``published_only=False`` for a full local backup.
+        """
+        records = self.query(published_only=published_only)
         payload = [record.model_dump(mode="json") for record in records]
         with _text_writer(destination) as handle:
             json.dump(payload, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
         return len(records)
 
-    def export_csv(self, destination: TextTarget) -> int:
-        """Write all readings as CSV; return the number written."""
-        records = self.query()
+    def export_csv(self, destination: TextTarget, *, published_only: bool = True) -> int:
+        """Write readings as CSV; return the number written.
+
+        The default is the public export, which includes published devices
+        only. Pass ``published_only=False`` for a full local backup.
+        """
+        records = self.query(published_only=published_only)
         with _text_writer(destination) as handle:
             writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
             writer.writeheader()

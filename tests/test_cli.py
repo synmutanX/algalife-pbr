@@ -341,3 +341,110 @@ def test_forecast_invalid_volume_exits_with_an_error(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("error:")
+
+
+def test_simulate_publish_marks_device_published(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "published.db"
+
+    code = _run(
+        [
+            "simulate",
+            "--days",
+            "1",
+            "--device",
+            "demo-01",
+            "--db",
+            str(db_path),
+            "--publish",
+        ]
+    )
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert captured.out.rstrip().endswith("; device published")
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.is_published("demo-01") is True
+        assert len(store.query(published_only=True)) == 100
+
+
+def test_simulate_publish_requires_db(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    assert _run(["simulate", "--days", "1", "--publish"]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "error: --publish requires --db; publishing is a local database setting\n"
+    )
+    assert not (tmp_path / "pbr.db").exists()
+
+
+def test_publish_unpublish_withdraw_round_trip(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "round-trip.db"
+    code = _run(["simulate", "--days", "1", "--device", "demo-01", "--db", str(db_path)])
+    assert code == 0
+    capsys.readouterr()
+
+    assert _run(["publish", "demo-01", "--db", str(db_path)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': published; its readings can appear in public exports\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.is_published("demo-01") is True
+
+    assert _run(["unpublish", "demo-01", "--db", str(db_path)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "device 'demo-01': unpublished; excluded from public exports\n"
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.is_published("demo-01") is False
+
+    assert _run(["withdraw", "demo-01", "--db", str(db_path)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': withdrew 100 readings and its publish setting\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.count() == 0
+        assert store.is_published("demo-01") is False
+
+
+@pytest.mark.parametrize("command", ["publish", "unpublish", "withdraw"])
+def test_database_commands_reject_a_missing_database(
+    command: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "missing.db"
+
+    assert _run([command, "demo-01", "--db", str(db_path)]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"error: database {db_path} does not exist\n"
+    assert not db_path.exists()
+
+
+def test_withdraw_unknown_device_deletes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "empty.db"
+    with ReadingStore(db_path):
+        pass
+
+    assert _run(["withdraw", "unknown", "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'unknown': withdrew 0 readings and its publish setting\n"
+    )
+    assert captured.err == ""

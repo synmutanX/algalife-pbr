@@ -84,6 +84,7 @@ def create_app(db_path: str | Path = "pbr.db") -> FastAPI:
             start=start_time,
             end=end_time,
             limit=limit,
+            published_only=device_id is None,
         )
         return [record.model_dump(mode="json") for record in records]
 
@@ -95,6 +96,7 @@ def create_app(db_path: str | Path = "pbr.db") -> FastAPI:
                 "readings": summary.readings,
                 "first_timestamp": format_timestamp(summary.first_timestamp),
                 "last_timestamp": format_timestamp(summary.last_timestamp),
+                "published": summary.published,
                 "quantities": list(summary.quantities),
             }
             for summary in store.devices()

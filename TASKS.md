@@ -127,7 +127,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Keep everything marked UNTESTED ON HARDWARE.
   Done when: docs, constants and tests agree on the new values and tests pass.
 
-- [ ] **Task 17 — Data ownership: publishing is the owner's choice.**
+- [x] **Task 17 — Data ownership: publishing is the owner's choice.**
   Add a per-device publish setting (default: not published). Public exports (`/export.csv`,
   JSON export, `GET /readings` without a device filter) include only published devices.
   Add CLI commands to publish, unpublish, and withdraw (delete) one device's data from the

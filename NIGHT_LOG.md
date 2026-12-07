@@ -398,6 +398,48 @@
   measured. The divider and firmware remain UNTESTED ON HARDWARE. The ADC reference is
   nominal; actual ESP32 ADC gain varies per board and needs the two-point calibration.
 
+### Task 17 — Data ownership: publishing is the owner's choice
+
+- Added a `devices` table (`device_id`, `published` 0/1) to the SQLite store. A
+  device with no row is private, so existing and new databases default to private.
+  `ReadingStore` gained `set_published`, `is_published`, `withdraw`, a
+  `published_only` filter on `query`, published-only defaults on `export_json` and
+  `export_csv`, and `DeviceSummary.published`.
+- Public surfaces now include published devices only: `GET /readings` without a
+  `device_id`, `GET /export.csv`, `ReadingStore.export_json` and
+  `ReadingStore.export_csv` (defaults). `GET /readings?device_id=X`, `/devices`,
+  the dashboard, and `pbr report` remain local/owner views and show every device.
+  `GET /devices` gained `"published": true|false`.
+- Added `python -m pbr publish DEVICE`, `unpublish DEVICE`, and `withdraw DEVICE`
+  (positional id, `--db` default `pbr.db`). The three commands refuse a missing
+  database instead of creating an empty one. `withdraw` deletes that device's
+  readings and publish row in one transaction. `simulate --publish` publishes the
+  simulated device after storing and requires `--db`.
+- Added `docs/data-governance.md` (ownership, opt-in publishing, withdrawal,
+  backups, licence). Updated `README.md` (quickstart `--publish`, API/CSV bullets,
+  a "Your data, your choice" bullet, Ringkasan) and `docs/data-schema.md` (two
+  SQLite tables, published-only export defaults).
+- Tests: 16 new tests in `tests/test_storage.py`, `tests/test_api.py`, and
+  `tests/test_cli.py`; existing round-trip and API tests were updated for the new
+  defaults.
+- Checks: `.venv/bin/python -m pytest -q` -> 313 passed, 1 warning;
+  `.venv/bin/ruff check .` -> clean. Live smoke on `pbr serve`: a private device
+  gave 0 unfiltered readings and a header-only CSV but 676 rows with
+  `?device_id=`; after `publish` the public views showed 676 readings and a
+  677-line CSV, and `/devices` flipped to true; `unpublish` hid them again;
+  `withdraw` deleted 676 readings and the flag; `simulate --publish` stored 100
+  and published; both guards exited 1 without creating a database. The README
+  quickstart with `--publish` returned 676 public readings and a 677-line CSV
+  from a fresh database.
+- Files changed: `pbr/storage.py`, `pbr/api.py`, `pbr/__main__.py`,
+  `tests/test_storage.py`, `tests/test_api.py`, `tests/test_cli.py`,
+  `docs/data-governance.md` (new), `docs/data-schema.md`, `README.md`,
+  `TASKS.md`, `NIGHT_LOG.md`.
+- Uncertain: publishing is not access control. Anyone who can reach the API can
+  fetch a device by id (`?device_id=` or the dashboard series endpoint), and
+  `/devices` lists every device. The flag only decides export membership. There
+  is no HTTP publish or delete endpoint, and no confirmation prompt on `withdraw`.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -449,3 +491,14 @@
 - Task 12: SQLite timestamps are now stored with fixed-width microseconds so text order
   matches time order. A database written before this change would sort fractional seconds
   incorrectly; the repo has none. Re-import an old JSON/CSV export if you have one.
+
+- Task 17: publishing is a local flag, not an upload and not access control.
+  `GET /readings?device_id=X`, `GET /devices`, the dashboard, and `pbr report` still
+  show unpublished devices, because they are the owner's local view and the task
+  only filtered the public exports. Say if you want per-device filtering there too.
+- Task 17: `withdraw` deletes immediately with no confirmation prompt, so it can be
+  scripted. It cannot recall exported copies. Keep a `published_only=False` backup
+  first if you may want the data again.
+- Task 17: there is no JSON export over HTTP, so "JSON export" means
+  `ReadingStore.export_json`, which now defaults to published devices only. The API
+  has no publish or delete endpoint, since it has no authentication.

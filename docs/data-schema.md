@@ -72,8 +72,10 @@ The JSON form is an array of reading objects. An empty export is `[]`.
 ]
 ```
 
-`ReadingStore.export_json(path)` writes this array. `ReadingStore.import_json(path)`
-reads it back and validates every record.
+`ReadingStore.export_json(path)` writes this array for published devices only,
+which is the public export. Pass `published_only=False` to include every device
+and make a full local backup. `ReadingStore.import_json(path)` reads it back and
+validates every record.
 
 ## CSV
 
@@ -93,9 +95,10 @@ A null `calibration_id` is an empty field. The file is UTF-8. Extra columns are
 ignored on import, but every column above must be present. `ReadingStore.import_csv`
 validates each row and reports the line number when a row is invalid.
 
-## SQLite
+`ReadingStore.export_csv(path)` also defaults to published devices only, like the
+JSON export. Pass `published_only=False` for a full local backup.
 
-`ReadingStore` keeps one table:
+`ReadingStore` keeps two tables:
 
 ```sql
 CREATE TABLE readings (
@@ -109,14 +112,25 @@ CREATE TABLE readings (
     calibration_id TEXT,
     firmware_version TEXT NOT NULL
 );
+CREATE TABLE devices (
+    device_id TEXT PRIMARY KEY,
+    published INTEGER NOT NULL DEFAULT 0 CHECK (published IN (0, 1))
+);
 ```
 
 `id` is an internal row number and is not part of the open format. Timestamps are
 stored in a fixed-width canonical UTC form (six fractional digits, always
 present), so text comparison is chronological. JSON and CSV exports use the
 shorter form, dropping `.000000` when the fraction is zero.
+
+`devices` stores the local publish flag. A device with no row is not published,
+and `published` is 0 or 1. `ReadingStore.set_published()`, `is_published()`, and
+`withdraw()` manage that flag and the device's readings.
+
 `ReadingStore.query()` can filter by `device_id`, `quantity`, and an inclusive time
-range, and can cap the result with `limit`. Rows are returned oldest first.
+range, and can cap the result with `limit`. Rows are returned oldest first. It
+does not filter on publication by default; pass `published_only=True` to return
+only published devices.
 
 ## Example
 
@@ -138,13 +152,15 @@ reading = ReadingRecord(
 with ReadingStore("pbr.db") as store:
     store.insert(reading)
     same = store.query(device_id="demo-01", quantity="optical_density")
-    store.export_json("readings.json")
-    store.export_csv("readings.csv")
+    # published_only=False exports every device: a full local backup.
+    store.export_json("readings.json", published_only=False)
+    store.export_csv("readings.csv", published_only=False)
 ```
 
 ## Round trip
 
-Inserting, exporting, and importing back gives equal records. The tests check this for
-both JSON and CSV, including a null calibration and a non-ASCII unit. The exports are
-plain files, so another program does not need this repository to read them, but it
-must follow the same field rules to be accepted on import.
+Inserting, exporting with `published_only=False`, and importing back gives equal
+records. The tests check this for both JSON and CSV, including a null calibration
+and a non-ASCII unit. The exports are plain files, so another program does not
+need this repository to read them, but it must follow the same field rules to be
+accepted on import.

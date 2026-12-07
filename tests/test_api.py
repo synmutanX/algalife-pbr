@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pbr.api import create_app
-from pbr.storage import FIELDS
+from pbr.storage import FIELDS, ReadingStore
 
 
 def make_payload(
@@ -76,9 +76,20 @@ def seed(client: TestClient) -> list[dict[str, object]]:
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(tmp_path / "pbr.db")) as test_client:
+def db_path(tmp_path: Path) -> Path:
+    return tmp_path / "pbr.db"
+
+
+@pytest.fixture
+def client(db_path: Path) -> Iterator[TestClient]:
+    with TestClient(create_app(db_path)) as test_client:
         yield test_client
+
+
+def publish(db_path: Path, *device_ids: str) -> None:
+    with ReadingStore(db_path) as store:
+        for device_id in device_ids:
+            store.set_published(device_id)
 
 
 def test_health(client: TestClient) -> None:
@@ -93,13 +104,15 @@ def test_post_single_and_get_round_trip(client: TestClient) -> None:
     assert response.status_code == 201
     assert response.json() == {"inserted": 1}
 
-    listed = client.get("/readings")
+    assert client.get("/readings").json() == []
+
+    listed = client.get("/readings", params={"device_id": "demo-01"})
     assert listed.status_code == 200
     assert listed.json() == [payload]
     assert listed.json()[0]["timestamp"].endswith("Z")
 
 
-def test_post_array(client: TestClient) -> None:
+def test_post_array(client: TestClient, db_path: Path) -> None:
     payloads = [
         make_payload(),
         make_payload(
@@ -114,6 +127,8 @@ def test_post_array(client: TestClient) -> None:
     response = client.post("/readings", json=payloads)
     assert response.status_code == 201
     assert response.json() == {"inserted": 2}
+    assert client.get("/readings").json() == []
+    publish(db_path, "demo-01", "demo-02")
     assert len(client.get("/readings").json()) == 2
 
 
@@ -154,8 +169,9 @@ def test_batch_with_one_bad_record_inserts_nothing(client: TestClient) -> None:
     assert client.get("/readings").json() == []
 
 
-def test_get_filters(client: TestClient) -> None:
+def test_get_filters(client: TestClient, db_path: Path) -> None:
     seed(client)
+    publish(db_path, "demo-01", "demo-02")
 
     def timestamps(response) -> list[str]:
         assert response.status_code == 200
@@ -203,7 +219,7 @@ def test_get_rejects_malformed_timestamp(client: TestClient, name: str) -> None:
     assert response.status_code == 422
 
 
-def test_devices_summary(client: TestClient) -> None:
+def test_devices_summary(client: TestClient, db_path: Path) -> None:
     payloads = [
         make_payload(device_id="reactor-b", timestamp="2026-01-01T02:00:00Z", quantity="ph"),
         make_payload(device_id="reactor-b", timestamp="2026-01-01T00:00:00Z"),
@@ -226,6 +242,7 @@ def test_devices_summary(client: TestClient) -> None:
             "first_timestamp": "2026-01-01T01:00:00Z",
             "last_timestamp": "2026-01-01T01:00:00Z",
             "quantities": ["temperature"],
+            "published": False,
         },
         {
             "device_id": "reactor-b",
@@ -233,12 +250,17 @@ def test_devices_summary(client: TestClient) -> None:
             "first_timestamp": "2026-01-01T00:00:00Z",
             "last_timestamp": "2026-01-01T02:00:00Z",
             "quantities": ["optical_density", "ph"],
+            "published": False,
         },
     ]
 
+    publish(db_path, "reactor-b")
+    assert [item["published"] for item in client.get("/devices").json()] == [False, True]
 
-def test_export_csv(client: TestClient) -> None:
+
+def test_export_csv(client: TestClient, db_path: Path) -> None:
     payloads = seed(client)
+    publish(db_path, "demo-01", "demo-02")
     response = client.get("/export.csv")
     assert response.status_code == 200
     assert response.headers["content-type"].split(";")[0] == "text/csv"
@@ -267,6 +289,32 @@ def test_empty_store(client: TestClient) -> None:
     response = client.get("/export.csv")
     assert response.status_code == 200
     assert response.text.splitlines() == [",".join(FIELDS)]
+
+
+def test_readings_are_private_until_published(client: TestClient, db_path: Path) -> None:
+    seed(client)
+
+    assert client.get("/readings").json() == []
+    assert len(client.get("/readings", params={"device_id": "demo-01"}).json()) == 4
+    assert len(client.get("/readings", params={"device_id": "demo-02"}).json()) == 1
+
+    publish(db_path, "demo-01")
+
+    listed = client.get("/readings").json()
+    assert [item["device_id"] for item in listed] == ["demo-01"] * 4
+    assert len(client.get("/readings", params={"device_id": "demo-02"}).json()) == 1
+
+
+def test_export_csv_includes_only_published_devices(
+    client: TestClient, db_path: Path
+) -> None:
+    seed(client)
+    assert list(csv.DictReader(io.StringIO(client.get("/export.csv").text))) == []
+
+    publish(db_path, "demo-02")
+
+    rows = list(csv.DictReader(io.StringIO(client.get("/export.csv").text)))
+    assert [row["device_id"] for row in rows] == ["demo-02"]
 
 
 def test_forecast_without_prices(client: TestClient) -> None:

@@ -29,7 +29,7 @@ From the repository root (Python 3.10 or newer):
 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
-python -m pbr simulate --device demo-01 --days 7 --db pbr.db
+python -m pbr simulate --device demo-01 --days 7 --db pbr.db --publish
 python -m pbr serve
 ```
 
@@ -38,8 +38,11 @@ done. On Windows, activate the environment with `.venv\Scripts\activate` instead
 `. .venv/bin/activate` part of the first command.
 
 The first command creates a virtual environment and installs the package plus development
-tools. The second writes seven days of simulated readings to `pbr.db`. The third starts the
-local API and dashboard on port 8000. It binds to 127.0.0.1 only and has no authentication.
+tools. The second writes seven days of simulated readings for `demo-01` to `pbr.db` and
+marks the device published, so the public export endpoints include its readings. See
+[docs/data-governance.md](docs/data-governance.md) for what publishing means and how to
+withdraw it. The third starts the local API and dashboard on port 8000. It binds to
+127.0.0.1 only and has no authentication.
 
 With the server still running in another terminal, try:
 
@@ -66,9 +69,15 @@ curl http://127.0.0.1:8000/export.csv
 - **SQLite storage.** Readings live in a local SQLite file, with JSON and CSV import/export.
 - **API and dashboard.** The local FastAPI server exposes `GET /health`, `POST /readings`,
   `GET /readings`, `GET /devices`, `GET /export.csv`, `GET /forecast`, and
-  `GET /api/device/{device_id}/series`. The dashboard is served at `/`.
-- **CSV export.** `GET /export.csv` returns the stored readings as CSV, so they can be opened
-  in a spreadsheet or checked with other tools.
+  `GET /api/device/{device_id}/series`. `GET /readings` without `device_id` returns only
+  published devices; `GET /readings?device_id=X` returns that device, published or not.
+  The dashboard is served at `/`.
+- **CSV export.** `GET /export.csv` returns readings from published devices only as CSV,
+  so they can be opened in a spreadsheet or checked with other tools. See
+  [docs/data-governance.md](docs/data-governance.md).
+- **Your data, your choice.** Devices are private by default. Publishing is opt-in and
+  only changes what public exports include. `withdraw` deletes a device's readings and
+  its publish flag. See [docs/data-governance.md](docs/data-governance.md).
 - **CO2 estimate.** The central value is 1.83 g CO2 fixed per gram of dry biomass
   (Chisti, Y. (2007) Biodiesel from microalgae, Biotechnology Advances 25:294-306). The
   1.65 to 2.02 g/g range comes from an assumed 45 to 55 percent carbon content. It is an
@@ -162,12 +171,15 @@ Chlorella) di atap, sekolah, dan koperasi kecil di Indonesia. Alat ini dirancang
 bersama oleh komunitas dan untuk mencatat kondisi pertumbuhan seperti suhu, pH, cahaya, dan
 optical density.
 Data disimpan dalam format terbuka, jadi rumah tangga bisa memiliki dan memeriksa datanya
-sendiri, termasuk perkiraan CO2 yang terikat. Saat ini proyek masih di tahap simulasi dan
-desain hardware; belum ada reaktor fisik yang dibangun atau diuji. Semua catatan pengukuran
-di repositori ini adalah data simulasi, dan setiap catatan simulasi ditandai
-`source="simulated"`. Cara menjalankan dengan cepat, dari folder repo: (1) buat virtualenv dan
-pasang paket, (2) jalankan simulasi 7 hari, (3) jalankan server. Setelah itu buka
-http://127.0.0.1:8000/ di browser, dan tekan Ctrl+C untuk berhenti. Format data terbuka punya
-delapan kolom, dan kolom `source` wajib diisi. Lisensi untuk dokumen hardware dan data belum
-diputuskan Sofyan; usulan sementaranya adalah CERN-OHL-P untuk hardware dan CC-BY-4.0 untuk
-dokumen dan data. Harga di BOM hanyalah perkiraan, jadi periksa harga di toko lokal.
+sendiri, termasuk perkiraan CO2 yang terikat. Penerbitan data bersifat pilihan (opt-in):
+perangkat privat secara bawaan, dan pemilik dapat menarik kembali (withdraw) datanya kapan
+saja. Panduan lengkapnya ada di [docs/data-governance.md](docs/data-governance.md). Saat ini
+proyek masih di tahap simulasi dan desain hardware; belum ada reaktor fisik yang dibangun
+atau diuji. Semua catatan pengukuran di repositori ini adalah data simulasi, dan setiap
+catatan simulasi ditandai `source="simulated"`. Cara menjalankan dengan cepat, dari folder
+repo: (1) buat virtualenv dan pasang paket, (2) jalankan simulasi 7 hari dan terbitkan
+perangkat demo, (3) jalankan server. Setelah itu buka http://127.0.0.1:8000/ di browser, dan
+tekan Ctrl+C untuk berhenti. Format data terbuka punya delapan kolom, dan kolom `source`
+wajib diisi. Lisensi untuk dokumen hardware dan data belum diputuskan Sofyan; usulan
+sementaranya adalah CERN-OHL-P untuk hardware dan CC-BY-4.0 untuk dokumen dan data. Harga di
+BOM hanyalah perkiraan, jadi periksa harga di toko lokal.
