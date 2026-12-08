@@ -25,6 +25,8 @@ model result here as illustrative, not as a fact about a real culture.
 
 Device sharing is private by default. Each device has a sharing tier: private,
 cooperative, or public, and only devices in the public tier appear in public exports.
+Cooperative and public devices with an area code also feed area harvest totals; private
+devices never do.
 
 ## Quickstart
 
@@ -72,16 +74,27 @@ curl http://127.0.0.1:8000/export.csv
   [docs/data-schema.json](docs/data-schema.json).
 - **SQLite storage.** Readings live in a local SQLite file, with JSON and CSV import/export.
 - **API and dashboard.** The local FastAPI server exposes `GET /health`, `POST /readings`,
-  `GET /readings`, `GET /devices`, `GET /export.csv`, `GET /forecast`, and
-  `GET /api/device/{device_id}/series`. `GET /readings` without `device_id` returns only
+  `GET /readings`, `GET /devices`, `GET /export.csv`, `GET /forecast`, `GET /aggregates`,
+  and `GET /api/device/{device_id}/series`. `GET /readings` without `device_id` returns only
   public-tier devices; `GET /readings?device_id=X` returns that device, whatever its
   tier. The dashboard is served at `/`.
 - **CSV export.** `GET /export.csv` returns readings from public-tier devices only as CSV,
   so they can be opened in a spreadsheet or checked with other tools. See
   [docs/data-governance.md](docs/data-governance.md).
+- **Area harvest totals.** `python -m pbr aggregate --area ID-JB-01 --period month` and
+  `GET /aggregates` sum harvest masses per area code and period. A group is one area code
+  in one week or month. Periods are UTC: weeks start on Monday and months are calendar
+  months. Only cooperative and public devices with an area code are counted; private
+  devices are never counted, and devices without an area code are excluded. Groups with
+  fewer than 5 distinct devices (the default) are suppressed entirely, so their totals
+  are not returned; the minimum is adjustable but cannot be below 2. This is a group
+  view, not a public row export: it returns totals, never device ids or per-device rows.
+  Simulated and measured harvest counts are reported separately, so simulated records stay
+  visible. See [docs/harvests.md](docs/harvests.md#area-aggregates).
 - **Your data, your choice.** Devices are private by default and have a sharing tier:
   private, cooperative, or public. Only devices in the public tier appear in public
-  exports; cooperative is kept for future area aggregate views. `python -m pbr share`
+  exports. Cooperative and public devices are counted in area harvest aggregates when
+  they have an area code, but only as group totals. `python -m pbr share`
   sets the tier and an optional coarse area code such as a district code, never GPS
   coordinates. Every tier change appends a local consent record, and `publish` and
   `unpublish` are aliases for the public and private tiers. `withdraw` asks for

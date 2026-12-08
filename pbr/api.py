@@ -12,12 +12,13 @@ from datetime import datetime
 from importlib.resources import files
 from io import StringIO
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 
 from . import __version__
+from .aggregate import DEFAULT_MIN_DEVICES, aggregate_harvests
 from .forecast import ForecastInput, MechanisticForecaster, Prices
 from .schema import HarvestRecord, ReadingRecord, format_timestamp, parse_timestamp
 from .series import device_series
@@ -112,6 +113,21 @@ def create_app(db_path: str | Path = "pbr.db") -> FastAPI:
             public_only=device_id is None,
         )
         return [record.model_dump(mode="json") for record in records]
+
+    @app.get("/aggregates")
+    async def list_aggregates(
+        store: Store,
+        period: Literal["week", "month"],
+        area: str | None = None,
+        min_devices: int = Query(default=DEFAULT_MIN_DEVICES, ge=2),
+    ) -> dict[str, object]:
+        try:
+            report = aggregate_harvests(
+                store, area_code=area, period=period, min_devices=min_devices
+            )
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return report.to_payload()
 
     @app.get("/devices")
     async def list_devices(store: Store) -> list[dict[str, object]]:

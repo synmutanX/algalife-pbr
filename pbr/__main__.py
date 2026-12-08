@@ -15,6 +15,12 @@ import uvicorn
 from pydantic import ValidationError
 
 from . import __version__
+from .aggregate import (
+    DEFAULT_MIN_DEVICES,
+    PERIODS,
+    aggregate_harvests,
+    format_aggregate_report,
+)
 from .forecast import ForecastInput, MechanisticForecaster, Prices, format_forecast
 from .harvest import harvests_from_simulation
 from .model import PRESETS, growth
@@ -37,6 +43,19 @@ def _timestamp(value: str) -> datetime:
         return parse_timestamp(value)
     except (TypeError, ValueError) as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _min_devices(value: str) -> int:
+    """Parse a minimum device count that must be at least two."""
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"expected an integer >= 2, got {value!r}"
+        ) from None
+    if count < 2:
+        raise argparse.ArgumentTypeError(f"expected an integer >= 2, got {value!r}")
+    return count
 
 
 def _counted(count: int, noun: str) -> str:
@@ -330,6 +349,51 @@ def build_parser() -> argparse.ArgumentParser:
         help="existing SQLite database to read (default: %(default)s)",
     )
     harvest_list_parser.set_defaults(handler=_harvest_list)
+
+    aggregate_parser = subparsers.add_parser(
+        "aggregate",
+        help="total harvest per area and week or month",
+        description=(
+            "Total harvest per area and week or month. Only cooperative and "
+            "public devices with an area code are counted; private devices are "
+            "never counted. Groups with fewer than the minimum number of "
+            "devices are suppressed and never shown."
+        ),
+    )
+    aggregate_parser.add_argument(
+        "--area",
+        required=True,
+        metavar="CODE",
+        help="coarse area code to aggregate, such as a district code",
+    )
+    aggregate_parser.add_argument(
+        "--period",
+        required=True,
+        choices=PERIODS,
+        help="calendar period: week (ISO week) or month",
+    )
+    aggregate_parser.add_argument(
+        "--min-devices",
+        type=_min_devices,
+        default=DEFAULT_MIN_DEVICES,
+        metavar="K",
+        help=(
+            "minimum distinct devices before a group is shown "
+            "(default: %(default)s; must be at least 2)"
+        ),
+    )
+    aggregate_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print the aggregate as JSON instead of text",
+    )
+    aggregate_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="existing SQLite database to read (default: %(default)s)",
+    )
+    aggregate_parser.set_defaults(handler=_aggregate)
 
     serve_parser = subparsers.add_parser(
         "serve",
@@ -806,6 +870,28 @@ def _harvest_list(args: argparse.Namespace) -> int:
             f"{record.wet_mass_g:g} g wet  {_format_dry_mass(record.dry_mass_g)}  "
             f"{record.method}  {record.source}"
         )
+    return 0
+
+
+def _aggregate(args: argparse.Namespace) -> int:
+    """Print suppression-safe harvest totals for one area and period."""
+    if _missing_database(args.db):
+        return 1
+    try:
+        with ReadingStore(args.db) as store:
+            report = aggregate_harvests(
+                store,
+                area_code=args.area,
+                period=args.period,
+                min_devices=args.min_devices,
+            )
+    except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(report.to_payload()))
+    else:
+        print(format_aggregate_report(report))
     return 0
 
 

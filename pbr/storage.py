@@ -282,6 +282,14 @@ class Withdrawal:
     harvests: int
 
 
+@dataclass(frozen=True)
+class AreaHarvest:
+    """A harvest event from a device that shares a coarse area code."""
+
+    area_code: str
+    harvest: HarvestRecord
+
+
 class ReadingStore:
     """A SQLite database of readings and harvest events.
 
@@ -620,6 +628,40 @@ class ReadingStore:
         rows = self._connection.execute(sql, params).fetchall()
         return [_harvest_record(row) for row in rows]
 
+    def shared_harvests(self, *, area_code: str | None = None) -> list[AreaHarvest]:
+        """Return harvests from cooperative and public devices with an area.
+
+        Only devices whose sharing tier is ``cooperative`` or ``public`` and
+        whose ``area_code`` is set are included. A blank ``area_code`` filter
+        is an error, never a request for every area.
+        """
+        cleaned_area: str | None = None
+        if area_code is not None:
+            cleaned_area = _area_code_value(area_code)
+            if cleaned_area is None:
+                raise ValueError("area_code must be a non-empty string")
+        columns = ", ".join(f"h.{name}" for name in HARVEST_FIELDS)
+        sql = (
+            f"SELECT {columns}, d.area_code AS area_code "
+            "FROM harvests AS h "
+            "JOIN devices AS d ON d.device_id = h.device_id "
+            "WHERE d.sharing_tier IN ('cooperative', 'public') "
+            "AND d.area_code IS NOT NULL"
+        )
+        params: list[object] = []
+        if cleaned_area is not None:
+            sql += " AND d.area_code = ?"
+            params.append(cleaned_area)
+        sql += " ORDER BY h.timestamp, h.id"
+        rows = self._connection.execute(sql, params).fetchall()
+        return [
+            AreaHarvest(
+                area_code=str(row["area_code"]),
+                harvest=_harvest_record(row),
+            )
+            for row in rows
+        ]
+
     def export_harvests_json(
         self, destination: TextTarget, *, public_only: bool = True
     ) -> int:
@@ -698,6 +740,7 @@ __all__ = [
     "FIELDS",
     "HARVEST_FIELDS",
     "SHARING_TIERS",
+    "AreaHarvest",
     "Consent",
     "DeviceSummary",
     "ReadingStore",

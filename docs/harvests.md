@@ -228,6 +228,106 @@ curl -s http://127.0.0.1:8765/harvests
 harvests, such as a dry mass above the wet mass or an unknown `source`, return HTTP 422
 and are not stored.
 
+## Area aggregates
+
+Harvest masses can be summed into area totals with the CLI or the local API. A group is
+one area code in one week or month. Only cooperative and public devices that have an
+area code are counted; private devices and devices without an area code are never
+counted. The totals include simulated and measured harvests, and the report counts each
+source separately so simulated records stay visible.
+
+Read one area with the CLI:
+
+```bash
+python -m pbr aggregate --area ID-JB-01 --period month --db pbr.db
+```
+
+On the command line, `--area` and `--period` are required. The area filter is trimmed;
+an empty or whitespace-only value is rejected, not treated as all areas.
+
+The values in the examples below are illustrative and made up, not measurements. The
+text output has a header, then one line per group:
+
+```text
+area 'ID-JB-01', period month, minimum 5 devices
+2026-01: 6 devices, 7 harvests, 70 g wet, 14 g dry (7 recorded); 5 simulated, 2 measured
+```
+
+`devices` counts distinct devices with at least one harvest in the group, while
+`harvests` counts harvest records. `harvests_simulated` and `harvests_measured` split
+that count by `source`. `wet_mass_g` sums every harvest. `dry_mass_g` sums
+the recorded dry masses and is `null` when none were recorded; `dry_mass_recorded`
+counts the harvests that had a dry mass. When none were recorded, the text says
+`no dry mass recorded`, for example:
+
+```text
+2026-01: 6 devices, 7 harvests, 70 g wet, no dry mass recorded; 5 simulated, 2 measured
+```
+
+The same report as JSON, with `--json` (shown formatted for readability):
+
+```bash
+python -m pbr aggregate --area ID-JB-01 --period month --json --db pbr.db
+```
+
+```json
+{
+  "area_code": "ID-JB-01",
+  "period": "month",
+  "min_devices": 5,
+  "groups": [
+    {
+      "area_code": "ID-JB-01",
+      "period": "2026-01",
+      "devices": 6,
+      "harvests": 7,
+      "wet_mass_g": 70.0,
+      "dry_mass_g": 14.0,
+      "dry_mass_recorded": 7,
+      "harvests_simulated": 5,
+      "harvests_measured": 2
+    }
+  ],
+  "suppressed_groups": 0
+}
+```
+
+The top-level `period` repeats the request, `week` or `month`; each group's `period`
+is its period key. `area_code` is `null` when no area filter was given.
+
+Periods are UTC. A week is an ISO 8601 week: it starts on Monday, and its key uses the
+ISO year, so the week of 29 December 2025 is `2026-W01`. A month is a calendar month
+with a key like `2026-01`.
+
+Groups with fewer than the minimum number of distinct devices are suppressed entirely;
+their totals are not returned. The default minimum is 5, and `--min-devices K` (or the
+HTTP `min_devices` parameter) changes it. K must be at least 2. In JSON,
+`suppressed_groups` only counts how many groups were suppressed; it does not reveal
+their devices or sizes. When no group meets the minimum, the text output is
+`no group met the minimum of 5 devices`. When some were suppressed, a final line reports
+them, for example `suppressed: 1 group with fewer than 5 devices` (plural `groups` for
+more than one).
+
+The CLI always requires `--area`. When a report has no area filter, the text header is
+`all areas, period week, minimum 5 devices`, and each group line starts with its area
+code:
+
+```text
+all areas, period week, minimum 5 devices
+ID-JB-01 2026-W01: 6 devices, 7 harvests, 70 g wet, 14 g dry (7 recorded); 5 simulated, 2 measured
+```
+
+The API serves the same report:
+
+```bash
+curl -s 'http://127.0.0.1:8765/aggregates?area=ID-JB-01&period=month&min_devices=5'
+```
+
+`period` is required and is `week` or `month`. `area` is optional on the HTTP endpoint;
+leave it out for all areas, and the top-level `area_code` is `null`. The response is
+always JSON; this is a group view, not a public row export, and it never returns device
+ids or per-device rows.
+
 ## Privacy and withdrawal
 
 Harvest records are device data and follow the same sharing rules as readings:

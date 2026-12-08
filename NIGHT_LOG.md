@@ -640,6 +640,41 @@
   transfer; Task 25 is expected to add the aggregate view. `changed_by` is self-declared
   and not authenticated. Migration deliberately leaves old choices without consent rows.
 
+### Task 25 — Area aggregates with a minimum group size
+
+- Added `pbr/aggregate.py`: UTC period windows (`week` = ISO Monday-start week keyed by
+  ISO week-year, e.g. `2026-W01`; `month` = calendar month keyed `2026-01`), grouping by
+  `(area_code, period)`, and minimum group size suppression. A group's size is the number
+  of distinct devices with at least one harvest in that area-period. Groups below K are
+  omitted entirely and only counted in `suppressed_groups`; their totals are never
+  returned. Default K=5, configurable but never below 2. Output also splits harvest
+  counts by source and reports recorded dry mass separately, since some harvests have no
+  dry mass.
+- Added `ReadingStore.shared_harvests()` and an `AreaHarvest` dataclass: an inner join
+  keeps only `cooperative` and `public` devices with a non-empty `area_code`. Private
+  devices and devices without an area code never reach the aggregation.
+- Added `python -m pbr aggregate --area CODE --period week|month [--min-devices K]
+  [--json] [--db PATH]` and `GET /aggregates?period=...&area=...&min_devices=...`.
+  `area` is required on the CLI and optional over HTTP (omitted = all areas). Both paths
+  return aggregates only: no device ids or per-device rows.
+- Updated `README.md`, `docs/data-governance.md`, and `docs/harvests.md`; removed the
+  old statements that cooperative was only for future work and that no aggregate
+  endpoint existed.
+- Files changed: `pbr/aggregate.py` (new), `pbr/storage.py`, `pbr/api.py`,
+  `pbr/__main__.py`, `tests/test_aggregate.py` (new), `tests/test_aggregate_api.py`
+  (new), `tests/test_aggregate_cli.py` (new), `README.md`,
+  `docs/data-governance.md`, `docs/harvests.md`, `TASKS.md`, `NIGHT_LOG.md`.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 498 passed, 1 warning;
+  `.venv/bin/ruff check .` -> clean. Manual smoke on a temp DB: 6 public/cooperative
+  devices in `ID-JB-01` produced `70 g wet, 14 g dry (7 recorded)`; two private devices
+  with 1000 g each were absent; two devices in `ID-JB-02` were suppressed with
+  `suppressed: 1 group`; `GET /aggregates` had no `device_id` in its body; `min_devices=1`
+  returned 422.
+- Uncertain: aggregation uses each device's current area code, because no area history is
+  stored; a later area change moves all of that device's earlier harvests. Groups count
+  only devices that actually harvested in the period, not every device registered with
+  that area. There is no date-range filter; the whole local database is bucketed.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -737,3 +772,16 @@
 - Task 24: `withdraw` now also deletes the device row and consent records, and its
   wording changed to `sharing and consent records`. Scripts that parsed the Task 23
   wording must be updated.
+
+- Task 25: aggregates use each device's current `area_code`; changing the area later
+  moves that device's older harvests into the new area's totals. Say if area history is
+  needed; it would require storing the area on each harvest or an area-change table.
+- Task 25: the minimum group size floor is 2. K=1 is refused so the output can never be a
+  single device's totals. Say if you want a higher minimum or a stricter floor.
+- Task 25: `dry_mass_g` sums only harvests with a recorded dry mass and reports how many
+  had one; it never estimates missing dry mass. Wet mass is always summed. Simulated and
+  measured harvests are counted separately but their masses are summed together in the
+  same group total.
+- Task 25: the CLI requires `--area` and `--period`; the HTTP endpoint requires `period`
+  but allows all areas. There is no date range, pagination, or per-source mass split.
+  Say if the cooperative needs any of those before real data arrives.

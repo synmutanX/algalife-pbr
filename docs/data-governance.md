@@ -19,17 +19,17 @@ a separate, explicit choice. It is not part of sharing.
 Every device is private when it first appears. Sharing is opt-in. Each device has one
 sharing tier, stored in the local `devices` table. It is not an upload and not a
 licence. It decides whether public export views include that device's readings and
-harvests.
+harvests, and whether its harvests are counted in area aggregates.
 
-| Tier | In public exports? | Meaning |
-| --- | --- | --- |
-| `private` | no | The default. Only local views and owner views show the device. |
-| `cooperative` | no | Marked as shared with a named cooperative for future area aggregate views. This version has no aggregate command or endpoint. |
-| `public` | yes | The device's readings and harvests can appear in public exports. |
+| Tier | In public exports? | In area aggregates? | Meaning |
+| --- | --- | --- | --- |
+| `private` | no | no | The default. Only local views and owner views show the device. |
+| `cooperative` | no | yes | Shared within a cooperative. Its harvests are counted in area aggregate views when it has an area code. |
+| `public` | yes | yes | The device's readings and harvests can appear in public exports. Its harvests are counted in area aggregates when it has an area code. |
 
-Private and cooperative devices never appear in public exports. A cooperative tier is
-a label for future work; it does not send data anywhere and does not create an
-aggregate now.
+Private devices never appear in public exports and are never counted in area
+aggregates. Cooperative devices are counted in area aggregates but never appear in
+public exports. A sharing tier is a local label: it does not send data anywhere.
 
 A sharing tier is not access control. The local API has no authentication, so anyone
 who can reach it can ask for a device by id, whatever its tier. Run the API on
@@ -57,6 +57,11 @@ These views stay local or owner views and show every device, whatever its tier:
 - `python -m pbr report`
 - `python -m pbr harvest list`
 
+Area aggregates are a separate group view, not a public export. They include
+cooperative and public devices that have an area code, and return only totals for a
+whole group, never device ids or per-device rows. See
+[harvests.md](harvests.md#area-aggregates).
+
 `ReadingStore.query()` and `ReadingStore.harvests()` return every tier by default;
 pass `public_only=True` to return only public-tier devices. For a full local backup
 that includes private and cooperative devices, pass `public_only=False` to any export
@@ -69,10 +74,29 @@ example `ID-JB-01`. It is a coarse label for group views, not a location. Never 
 GPS coordinates or a precise address in it.
 
 The value is trimmed. It may be at most 64 characters. Empty or whitespace-only text
-clears it to not set. An area code change does not change the sharing tier.
+clears it to not set. An area code change does not change the sharing tier, but it does
+change how the device's harvests are grouped in later aggregate runs: aggregates use the
+device's current area code.
 
-Cooperative area codes are intended for future area aggregate views. No aggregate
-command or HTTP endpoint exists in this version, so no group total is produced yet.
+A group is one area code in one week or month. Only cooperative and public devices with
+an area code are counted; private devices and devices without an area code are excluded.
+Groups with fewer than 5 distinct devices are suppressed entirely, so their totals are
+not returned. The minimum is adjustable but must be at least 2.
+
+Read the totals with the CLI or the local API:
+
+```bash
+python -m pbr aggregate --area ID-JB-01 --period month --db pbr.db
+curl -s 'http://127.0.0.1:8000/aggregates?area=ID-JB-01&period=month'
+```
+
+On the command line, `--area` and `--period` are required. `--period` is `week` or
+`month`; weeks are ISO weeks and months are calendar months, both in UTC. Period keys
+look like `2026-W01` and `2026-01`. Add `--min-devices K` (or `min_devices=K` on the
+endpoint) to change the minimum; the default is 5. On the HTTP endpoint `area` is
+optional: leave it out to report all areas. The aggregate is a group view, not a public
+row export: it returns totals, never device ids or per-device rows. The exact output and
+JSON shape are in [harvests.md](harvests.md#area-aggregates).
 
 ## Consent records
 
