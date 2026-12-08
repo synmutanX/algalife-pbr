@@ -730,6 +730,26 @@
   a starting point, not legal advice, and describes current software: tiers are local
   labels, there is no upload or sync, and aggregates come from a local database.
 
+### Task 28 — Round 4 report
+
+- Appended section 9 to `MORNING_REPORT.md`: Round 3 and Round 4 in one section
+  (tasks 21-27 and the licence commit `fdaf0af`), a table of changes, verified
+  command outputs, open decisions, and the corrections the round needed. Round 3
+  never had its own report, so it is covered here.
+- Updated stale claims in the same file: test count 314 -> 537 (sections 1, 2, 7),
+  the CI matrix now 3.10/3.13/3.14, the licence decision, the task count 20 -> 28,
+  the `public_only` parameter name, and Round 2 wording moved to the past tense.
+  Added harvest, cooperative and forecast limitations.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 537 passed, 1
+  warning; `.venv/bin/ruff check .` -> clean; link/path check on the report -> no
+  broken relative links; every quoted command run in `/tmp` on 9 Dec (0.4 g/L
+  threshold simulation, harvest add/list, share, aggregate suppression,
+  harvest-forecast text and JSON, withdraw prompt/cancel).
+- Files changed: `MORNING_REPORT.md`, `TASKS.md`, `NIGHT_LOG.md`.
+- Uncertain: the suite's 537 tests were run on Python 3.14.4 only; 3.10 and 3.13
+  last ran at 314 tests in Round 2. The report says so rather than claiming all
+  three versions.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -863,3 +883,7 @@
   or a backup rule; that is a group decision, not a software setting.
 - Task 27: the Indonesian governance text needs a native-speaker review before it is
   used with members.
+
+- Task 28: section 9 of `MORNING_REPORT.md` covers both Round 3 (tasks 21-22 and
+  the licence commit) and Round 4 (tasks 23-27), because Round 3 had no separate
+  report. Say if you want them split into two sections.

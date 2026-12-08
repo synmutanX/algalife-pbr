@@ -175,4 +175,4 @@ Each task lists "Done when" — all of it must be true before you tick it.
 
 - [x] **Task 27 — Governance docs.** Update `docs/data-governance.md` and `docs/panduan-id.md` with the three tiers, coarse area, minimum group size and consent record. Add `docs/data-cooperative-agreement-template.md`: a plain-language template (English + Bahasa Indonesia) of what members share, what they get back, how to leave and withdraw, marked "template, not legal advice". Done when: every command in the docs works.
 
-- [ ] **Task 28 — Round 4 report.** Append a "Round 4" section to MORNING_REPORT.md with changes, open decisions and failures. Done when: every claim matches the repo.
+- [x] **Task 28 — Round 4 report.** Append a "Round 4" section to MORNING_REPORT.md with changes, open decisions and failures. Done when: every claim matches the repo.

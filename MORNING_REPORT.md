@@ -3,7 +3,7 @@
 **What this is:** a handover for the overnight AlgaLife PBR build: what exists, how to check it in a few minutes, what is still open, and what to do next.
 **Who it is for:** Sofyan, before deciding what to do with this repository.
 
-**Built:** 7 December 2026, overnight and then again during the day, on branch `overnight/pbr-prototype`. Nothing has been pushed and no remote exists. **No physical reactor has been built or tested. Every reading in this repository is simulated.**
+**Built:** 7–9 December 2026, in four rounds, on branch `overnight/pbr-prototype`. Nothing has been pushed and no remote exists. **No physical reactor has been built or tested. Every reading in this repository is simulated.**
 
 ## 1. What was built, by task
 
@@ -23,7 +23,7 @@
 | 12 | Self-review: honesty wording, v0 sign-error correction, SQLite timestamp precision fix, SCD4x command fix, documentation examples corrected | see `NIGHT_LOG.md` |
 | 13 | This report | `MORNING_REPORT.md` |
 
-The package has 314 passing tests and `ruff check .` reports no problems.
+The package has 537 passing tests on Python 3.14 and `ruff check .` reports no problems.
 
 ## 2. Check it in five minutes
 
@@ -56,7 +56,7 @@ Expected results:
 - `/devices` lists one device, `demo-01`, with 676 readings.
 - `forecast` prints simulated biomass and CO2, with the line `Money: not calculated (no prices supplied)`.
 - `report` writes `/tmp/pbr-report/demo-01-timeseries.png`.
-- The tests report `314 passed, 1 warning`. The warning is a deprecation notice from Starlette's test client, not a failure.
+- The tests report `537 passed, 1 warning`. The warning is a deprecation notice from Starlette's test client, not a failure.
 - `ruff` reports `All checks passed!`.
 
 The committed dashboard screenshot is `docs/img/dashboard.png`; the committed report example is `docs/img/demo-01-timeseries.png`. Both show simulated data.
@@ -72,17 +72,16 @@ The committed dashboard screenshot is `docs/img/dashboard.png`; the committed re
 
 ## 4. Open decisions for you
 
-The full list is under "Decisions for Sofyan" in [NIGHT_LOG.md](NIGHT_LOG.md). The ones that block the next step:
+The full list is under "Decisions for Sofyan" in [NIGHT_LOG.md](NIGHT_LOG.md). Licences were decided on 8 December 2026: code MIT, hardware CERN-OHL-S-2.0, documentation and shared data CC-BY-4.0. Open items that matter for the next step:
 
-1. **Licences.** Code is MIT. The hardware documentation and data licences are undecided; CERN-OHL-P and CC-BY-4.0 are suggested, not chosen.
-2. **Repository name and remote.** No remote is configured and nothing was pushed. The branch is `overnight/pbr-prototype`, and the final GitHub name is open. The README therefore starts from the repository root instead of showing a clone URL.
-3. **API exposure.** There is no authentication, TLS, or rate limiting. `serve` binds `127.0.0.1` by default. Confirm that local or trusted-LAN use is the intent.
-4. **Data-format choices.** `firmware_version` is mandatory on every record, including simulated ones. A batch POST is atomic: one invalid record rejects the whole batch. JSON export is a bare array; CSV uses the fixed eight-column header.
-5. **Calibration and carbon numbers.** Replace the placeholder slope and intercept only after a real dilution series, and narrow the 45–55 % carbon band only with a measured carbon content. The CO2 estimate uses the first and last OD reading, so it measures net change; say if you want an option that sums positive increases.
-6. **Demo growth speed.** The 7-day Spirulina run reaches about 0.77 g/L of a 1.2 g/L carrying capacity; the plateau is at about day 18. This was left illustrative rather than sped up for a prettier chart.
-7. **Forecast assumptions.** The low/high band is ±20 % on the maximum growth rate, not a confidence interval. Payback assumes the same batch repeats and ignores labour, consumables, depreciation, taxes, and financing.
-8. **Hardware values to confirm.** The design uses a 0 V reference for the photodiode amplifier, a 10 kΩ LED resistor, and a 1 MΩ feedback resistor. The pH divider maps 5 V to 2.25 V, below both the 3.0 V design limit and the 3.3 V pin limit. These values have not been tested on a board. BOM prices are estimates, not quotes.
-9. **Old databases.** SQLite timestamps now use fixed-width microseconds so text order matches time order. There is no old database in the repository; if you have one, re-import its JSON or CSV export.
+1. **Repository name and remote.** No remote is configured and nothing was pushed. The branch is `overnight/pbr-prototype`, and the final GitHub name is open. The README therefore starts from the repository root instead of showing a clone URL.
+2. **API exposure.** There is no authentication, TLS, or rate limiting. `serve` binds `127.0.0.1` by default. Confirm that local or trusted-LAN use is the intent.
+3. **Data-format choices.** `firmware_version` is mandatory on every record, including simulated ones. A batch POST is atomic: one invalid record rejects the whole batch. JSON export is a bare array; CSV uses the fixed eight-column header.
+4. **Calibration and carbon numbers.** Replace the placeholder slope and intercept only after a real dilution series, and narrow the 45–55 % carbon band only with a measured carbon content. The CO2 estimate uses the first and last OD reading, so it measures net change; say if you want an option that sums positive increases.
+5. **Demo growth speed.** The 7-day Spirulina run reaches about 0.77 g/L of a 1.2 g/L carrying capacity; the plateau is at about day 18. This was left illustrative rather than sped up for a prettier chart.
+6. **Forecast assumptions.** The low/high band is ±20 % on the maximum growth rate, not a confidence interval. Payback assumes the same batch repeats and ignores labour, consumables, depreciation, taxes, and financing.
+7. **Hardware values to confirm.** The design uses a 0 V reference for the photodiode amplifier, a 10 kΩ LED resistor, and a 1 MΩ feedback resistor. The pH divider maps 5 V to 2.25 V, below both the 3.0 V design limit and the 3.3 V pin limit. These values have not been tested on a board. BOM prices are estimates, not quotes.
+8. **Old databases.** SQLite timestamps now use fixed-width microseconds so text order matches time order. There is no old database in the repository; if you have one, re-import its JSON or CSV export.
 
 ## 5. Known limitations
 
@@ -91,16 +90,19 @@ The full list is under "Decisions for Sofyan" in [NIGHT_LOG.md](NIGHT_LOG.md). T
 - **Optical density:** the linear range is limited to roughly OD < 1 for a 1 cm path. `pbr.od` flags readings outside the configured limit, but the dashboard and report still plot them; dilute samples above the limit.
 - **CO2:** net change between endpoints only, based on an assumed carbon fraction, with no supply-side accounting. Not a carbon credit.
 - **Forecast:** a scenario band, not a confidence interval; money excludes everything except electricity and a one-off setup cost. No default prices, no currency conversion.
+- **Harvests:** the simulator uses a fixed 0.2 dry fraction, a placeholder. `dry_mass_g` is optional and is never estimated in totals. Harvest records carry no `firmware_version` or `calibration_id`.
+- **Data cooperative:** sharing tiers and area codes are local labels; there is no upload, sync, or remote server. Aggregates come from one local database, use each device's current area code, and count only devices that harvested in the period. Groups below the minimum size are suppressed.
+- **Harvest forecast:** both baselines are illustrative and run on a simulated scenario by default. The backtest is not evidence of real-world accuracy; a trained model needs two to three years of measured harvest data.
 - **API:** no authentication, TLS, or rate limiting; intended for `127.0.0.1` or a trusted LAN.
-- **CI:** the workflow exists but has never run, because there is no remote and pushing was forbidden. Locally, the same two commands pass. Tests have been run locally on Python 3.10, 3.13 and 3.14; the workflow declares 3.10 and 3.13.
-- **Dashboard:** Chart.js comes from a CDN, so the charts need internet access. The number tables still work offline. The report's `--days` window counts back from each device's last reading, not from the current time.
+- **CI:** the workflow exists but has never run, because there is no remote and pushing was forbidden. Locally, the same two commands pass. The workflow declares Python 3.10, 3.13 and 3.14. The current 537-test suite has been run locally on 3.14 only; the 3.10 and 3.13 runs date from Round 2, at 314 tests.
+- **Dashboard:** Chart.js comes from a CDN, so the charts need internet access. The number tables still work offline. The report's `--days` window counts back from each device's last reading, not from the current time. Date tick labels follow the browser's language and timezone; only numbers are pinned to dot decimals.
 - **Demo dates:** `simulate` starts `--days` before the current UTC time by default, so a default run ends today. Pass `--start TIMESTAMP` for reproducible timestamps.
 
 ## 6. Suggested next step: the first physical reactor
 
 Build the 5 L bench version first, without the optional CO2 sensor. The required electronics total about Rp 550,000 in the BOM, and that is an estimate, not a quote.
 
-1. **Decide the open items above.** Choose the hardware and data licences, confirm the repository name, and create the remote only when you are ready. Then watch the CI workflow run for the first time.
+1. **Decide the remaining open items above.** The hardware and data licences are chosen: CERN-OHL-S-2.0 for the design, CC-BY-4.0 for documentation and shared data. Confirm the repository name, and create the remote only when you are ready. Then watch the CI workflow run for the first time.
 2. **Order the required electronics** from [hardware/BOM.md](hardware/BOM.md). Borrow the balance and drying oven for calibration instead of buying them.
 3. **Build and check the LED driver and photodiode amplifier** on a breadboard, following stage 1 of [hardware/assembly.md](hardware/assembly.md). Stop at the checkpoint: the LED should drop about 1.4–1.7 V across the 10 kΩ resistor, the amplifier reference should be 0 V, and the output should rise when light reaches the photodiode. Tune the LED resistor so the blank count lands roughly in the 1500–3500 ADC range noted in the design.
 4. **Build the black 1 cm optical holder** (stage 2) and prove it is light-tight before putting culture in it.
@@ -113,20 +115,20 @@ Read [docs/safety.md](docs/safety.md) before any wet run. Do not power the elect
 ## 7. Where to look
 
 - [README.md](README.md) — pitch, quickstart, folder map, roadmap, Bahasa Indonesia summary.
-- [TASKS.md](TASKS.md) — the checklist, all 20 tasks marked done.
+- [TASKS.md](TASKS.md) — the checklist, all 28 tasks marked done.
 - [NIGHT_LOG.md](NIGHT_LOG.md) — per-task notes, checks, uncertainty, and the full decisions list.
-- [docs/](docs/) — methods: optical density, growth model, data format, sensors, CO2, dashboard, yield calculator, calibration, safety.
+- [docs/](docs/) — methods: optical density, growth model, data format, sensors, CO2, dashboard, yield calculator, calibration, safety, harvests, harvest forecasting, data governance, and the cooperative agreement template.
 - [hardware/](hardware/) — BOM, wiring, assembly.
 - [firmware/esp32_micropython/main.py](firmware/esp32_micropython/main.py) — UNTESTED ON HARDWARE logger stub.
-- [tests/](tests/) — 314 tests covering the maths, storage, API, CLI, dashboard, report, and forecast.
+- [tests/](tests/) — 537 tests covering the maths, storage, API, CLI, dashboard, report, forecast, harvests, area aggregates, and harvest forecasting.
 
 ## 8. Round 2 — second pass, same day
 
 A shorter daytime round followed the overnight build. It checked the overnight work from
 a fresh clone, tested other Python versions, and added three things: a safer pH input,
 owner-controlled publishing, and a guide in Bahasa Indonesia. All six tasks finished;
-none is marked failed. [TASKS.md](TASKS.md) now has 20 tasks ticked, and the suite has
-314 tests, up from 293 at the end of Round 1.
+none is marked failed. Round 2 ended with 20 tasks ticked and 314 tests, up from 293
+at the end of Round 1.
 
 | Task | Result | Main files |
 | --- | --- | --- |
@@ -156,19 +158,95 @@ New open decisions:
    publish or delete endpoint over HTTP, because the API has no authentication.
 2. **`withdraw` asks before deleting** (task 17; prompt added in task 22). Without
    `--yes` it deletes nothing unless you answer `y` or `yes`, and it cannot recall copies
-   already exported. Keep a `published_only=False` export first if you may want the data
+   already exported. Keep a `public_only=False` export first if you may want the data
    again.
 3. **Demo dates are now live** (task 19). A default `simulate` ends at the current time, so
    the committed images go stale; regenerate them before linking from elsewhere. The
    library default stays 2024-01-01 for the forecast and tests. The dashboard screenshot's
    chart labels use this machine's local timezone (UTC+9) while the data and the report
    title are UTC.
-4. **Dependencies and CI** (task 15). Dependencies are unpinned, so each interpreter got
-   different numpy and matplotlib versions. CI tests 3.10 and 3.13; 3.14 passed locally
-   only. Decide whether to add 3.14 to the workflow or pin versions, once the remote
-   exists.
+4. **Dependencies and CI** (tasks 15 and 22). Dependencies are unpinned, so each
+   interpreter got different numpy and matplotlib versions. CI now tests Python 3.10,
+   3.13 and 3.14; 3.14 was added to the workflow in task 22. Decide whether to pin
+   versions once the remote exists.
 5. **Indonesian wording** (task 18). `docs/panduan-id.md` was written by a non-native
    speaker. Have a native speaker review it before sharing it widely.
 6. **pH divider** (task 16). 33 kΩ / 27 kΩ and the firmware conversion are design values,
    UNTESTED ON HARDWARE. Measure the divider output before connecting the ESP32, and do
    the two-point pH calibration on the real board.
+
+## 9. Round 4 — polish, licences, harvests, and the data cooperative
+
+This section also covers Round 3, which had no separate report. The work ran on 8–9
+December 2026: seven numbered tasks (21–27) finished, none is marked failed, and the
+suite grew from 314 to 537 tests. Round 3 was dashboard polish and a safer `withdraw`;
+Round 4 added harvest records, three sharing tiers with coarse areas and consent, area
+aggregates, a seasonal harvest forecast, and the governance documents. The licences were
+chosen by you on 8 December in a separate commit (`fdaf0af`), not a numbered task.
+
+| Task | Result | Main files |
+| --- | --- | --- |
+| 21 | Dashboard polish: dashed line and red triangles at the OD linear-range limit, exact x-axis range per chart, one dot-decimal number format, inline favicon; both committed images regenerated | `pbr/dashboard/index.html`, `pbr/series.py`, `docs/img/`, `docs/dashboard.md` |
+| 22 | `withdraw` asks for confirmation (`y` or `yes`; `--yes` for scripts; closed stdin deletes nothing); CI matrix now includes Python 3.14 | `pbr/__main__.py`, `.github/workflows/ci.yml`, tests |
+| — | Licences decided: MIT code, CERN-OHL-S-2.0 hardware, CC-BY-4.0 documentation and data | `LICENSE`, `hardware/LICENSE`, `docs/DATA-LICENSE.txt`, `README.md` |
+| 23 | Harvest events: `HarvestRecord`, `docs/harvest-schema.json`, SQLite table, `pbr harvest add` and `pbr harvest list`, `POST` and `GET /harvests`, simulator threshold harvests, withdraw deletes them | `pbr/schema.py`, `pbr/storage.py`, `pbr/harvest.py`, `pbr/api.py`, `pbr/__main__.py`, `docs/harvests.md` |
+| 24 | Three sharing tiers (private default, cooperative, public); `publish` and `unpublish` stay as aliases; optional coarse `area_code` (at most 64 characters, never GPS); a consent row on every tier change; old databases migrate | `pbr/storage.py`, `pbr/__main__.py`, `pbr/api.py`, `docs/data-governance.md` |
+| 25 | `pbr aggregate` and `GET /aggregates`: totals from cooperative and public devices only, groups below K suppressed (default 5, floor 2), never per-device rows | `pbr/aggregate.py`, `pbr/storage.py`, `pbr/api.py`, `pbr/__main__.py` |
+| 26 | Seasonal harvest forecast: 3-year simulated multi-reactor scenario, seasonal-naive and mechanistic-climate baselines, expanding-window backtest, `pbr harvest-forecast` | `pbr/harvest_forecast.py`, `pbr/__main__.py`, `docs/harvest-forecast.md` |
+| 27 | Governance docs updated for tiers, areas, K and consent; cooperative agreement template in English and Bahasa Indonesia; Indonesian guide rewritten | `docs/data-governance.md`, `docs/panduan-id.md`, `docs/data-cooperative-agreement-template.md` |
+
+### What the new commands do (checked on 9 December 2026)
+
+- A default 7-day `simulate` still stores 676 readings. Adding
+  `--harvest-threshold-g-per-l 0.4 --volume-l 5` recorded one simulated harvest
+  (10.234 g wet, 2.04681 g dry); `harvest add` recorded a second.
+- `share demo-01 --tier cooperative --area-code ID-JB-01` printed the tier, the area and
+  `consent recorded by 'owner'`.
+- `aggregate --area ID-JB-01 --period week` refused to show a one-device group:
+  `no group met the minimum of 5 devices`.
+- `harvest-forecast --area ID-JB-01` used the simulated scenario: 36 months, 1603
+  simulated harvests, and a 12-month backtest. In that run the seasonal-naive MAE was
+  117.769 g and the mechanistic-climate MAE 115.162 g. These are illustrative simulated
+  scores, not a real-world result. The JSON has keys `area_code`, `backtest`, `forecast`,
+  `history`, `mass_basis`, `source`, with `source = simulated_scenario`.
+- `withdraw demo-01` with an `n` answer printed the prompt, said nothing was deleted, and
+  exited 0. `--yes` skips the prompt.
+
+Checks after the last Round 4 change: `.venv/bin/python -m pytest -q` → 537 passed,
+1 warning; `.venv/bin/ruff check .` → clean. The suite was run on Python 3.14.4, the
+interpreter in `.venv`; 3.10 and 3.13 have not been re-run since Round 2.
+
+### What did not work or needs a decision
+
+Nothing failed. A few corrections came out of the round: the dashboard and report images
+were stale (task 21, regenerated); Round 2 decision 2 still said `withdraw` had no prompt
+(task 22, fixed); statements that cooperative was only a future label and that no
+aggregate endpoint existed became false after task 25 (removed); and the `withdraw`
+output changed twice, so scripts that parsed the Task 23 wording must use the Task 24
+wording.
+
+New open decisions (full text in NIGHT_LOG.md):
+
+1. **The cooperative has no transport.** A tier is a local label. Nothing is uploaded or
+   synced, and area aggregates come from one local database. A group must agree how it
+   collects members' databases. Say if you want built-in export/import or a server.
+2. **Areas have no history.** Aggregates use each device's current `area_code`, so moving
+   a device moves all of its older harvests into the new area. The area code is free text
+   capped at 64 characters, not checked against a district list.
+3. **Consent is self-declared.** `changed_by` defaults to `owner` and proves nothing.
+   Migration from the old publish flag creates no consent rows.
+4. **Suppression floor.** K defaults to 5 but may be set as low as 2; K=1 is refused.
+   Groups count only devices that harvested in the period, not every registered device.
+5. **Harvest records are thinner than readings.** They carry no `firmware_version` or
+   `calibration_id`. Simulated harvest masses use a fixed 0.2 dry fraction, a
+   placeholder. `dry_mass_g` is optional and is never estimated in totals.
+6. **Forecast scope.** `harvest-forecast` uses the simulated scenario by default; database
+   mode needs at least five devices. The expanding-window backtest starts from 24 months
+   of history and tests 12 months ahead. Both baselines are simple; a trained model needs
+   two to three years of measured harvest data.
+7. **Dashboard dates.** Numbers are dot decimals everywhere, but date tick labels still
+   follow the browser's language and timezone. The committed screenshot's clock times are
+   local (UTC+9); stored readings are UTC.
+8. **Indonesian wording.** The governance text and template need a native-speaker review.
+   The cooperative agreement is a template, not legal advice. `withdraw` cannot recall
+   copies already exported or shared.
