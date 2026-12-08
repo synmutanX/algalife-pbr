@@ -19,6 +19,7 @@ from .co2 import (
     PlaceholderCalibrationWarning,
     estimate_co2,
 )
+from .od import DEFAULT_LINEAR_LIMIT
 from .schema import MEASURED, SIMULATED, format_timestamp
 from .storage import ReadingStore
 
@@ -59,6 +60,8 @@ class DeviceSeries:
     """Identifier of the calibration behind ``co2``, exactly as supplied."""
     calibration_is_placeholder: bool = False
     """Whether ``co2`` came from a placeholder (uncalibrated) conversion."""
+    linear_limit: float = DEFAULT_LINEAR_LIMIT
+    """OD above which Beer-Lambert is assumed non-linear for this device."""
 
     @property
     def is_simulated(self) -> bool:
@@ -115,6 +118,7 @@ class DeviceSeries:
             },
             "calibration_id": self.calibration_id,
             "calibration_is_placeholder": self.calibration_is_placeholder,
+            "linear_limit": self.linear_limit,
         }
 
 
@@ -148,6 +152,7 @@ def device_series(
     device_id: str,
     *,
     calibration: Calibration = PLACEHOLDER_CALIBRATION,
+    linear_limit: float = DEFAULT_LINEAR_LIMIT,
 ) -> DeviceSeries:
     """Build chart series and the CO2 estimate for one device."""
     records = store.query(device_id=device_id)
@@ -187,6 +192,7 @@ def device_series(
         co2_cumulative=cumulative,
         calibration_id=calibration.calibration_id,
         calibration_is_placeholder=calibration.is_placeholder,
+        linear_limit=linear_limit,
     )
 
 

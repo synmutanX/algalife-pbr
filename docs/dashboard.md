@@ -48,6 +48,12 @@ The page is one static file (`pbr/dashboard/index.html`) with Chart.js loaded fr
 so there is no build step. If the CDN is unreachable, the tables under the charts still
 show the numbers.
 
+On the optical-density chart, a dashed red line marks the configured linear-range limit
+(`pbr.od.DEFAULT_LINEAR_LIMIT`, OD 1.0 by default for a 1 cm path). Points above it are
+drawn as red triangles; dilute those samples before using them as biomass. Every x-axis
+spans exactly the first to the last reading on that chart, and every number uses a dot
+decimal (for example `0.75` and `24.5`), whatever the browser's language.
+
 ### Data source
 
 The page reads `GET /devices` and `GET /api/device/{device_id}/series`. The second
@@ -56,6 +62,9 @@ so the two views cannot drift apart. Its `calibration_id` and
 `calibration_is_placeholder` fields describe the calibration actually used for the CO2
 estimate: the shipped one is the placeholder `placeholder-od750`, and the page says so
 under the CO2 panel.
+
+The `linear_limit` field is the OD above which Beer-Lambert is assumed non-linear; the
+OD chart draws it as the dashed line.
 
 ## PNG reports
 

@@ -21,6 +21,7 @@ PAYLOAD_KEYS = {
     "co2_cumulative",
     "co2",
     "calibration_id",
+    "linear_limit",
 }
 
 
@@ -129,8 +130,41 @@ def test_series_returns_the_payload_contract(client: TestClient) -> None:
     assert data["co2"] is not None
     assert data["co2"]["per_litre"]["low"] <= data["co2"]["per_litre"]["central"]
     assert data["co2"]["per_litre"]["central"] <= data["co2"]["per_litre"]["high"]
+    assert data["linear_limit"] == 1.0
     assert data["calibration_id"] == "placeholder-od750"
     assert data["calibration_is_placeholder"] is True
+
+
+def test_dashboard_marks_the_linear_range_limit(client: TestClient) -> None:
+    response = client.get("/")
+    html = response.text
+
+    assert "linearLimitPlugin" in html
+    assert "setLineDash([6, 4])" in html
+    assert 'pointStyle: "triangle"' in html
+    assert "data.linear_limit" in html
+
+
+def test_dashboard_x_axes_span_the_data(client: TestClient) -> None:
+    html = client.get("/").text
+
+    assert 'bounds: "data"' in html
+    assert "panel.chart.options.scales.x.min" in html
+    assert "panel.chart.options.scales.x.max" in html
+
+
+def test_dashboard_uses_one_number_format(client: TestClient) -> None:
+    html = client.get("/").text
+
+    assert html.count("function fmtNumber") == 1
+    assert "function fmtValue" not in html
+
+
+def test_dashboard_has_a_favicon(client: TestClient) -> None:
+    html = client.get("/").text
+
+    assert 'rel="icon"' in html
+    assert "data:image/svg+xml" in html
 
 
 def test_series_of_measured_only_device_is_not_simulated(client: TestClient) -> None:

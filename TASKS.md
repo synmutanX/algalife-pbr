@@ -156,3 +156,9 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Append a "Round 2" section to MORNING_REPORT.md: what changed in tasks 14–19, new open
   decisions, and anything that failed.
   Done when: the section exists and every claim matches the repo.
+
+## Round 3 (polish before publishing)
+
+- [x] **Task 21 — Dashboard polish.** On the OD chart, draw a dashed line at the configured linear-range limit and mark points above it; make every chart's x-axis span exactly the data range; use one number format everywhere (dot decimal, independent of browser locale); add a small favicon. Regenerate `docs/img/` images. Done when: tests pass and the regenerated screenshot shows all four fixes.
+
+- [ ] **Task 22 — Safer withdraw + CI.** `withdraw` asks for confirmation unless `--yes` is given (tests use `--yes`); add Python 3.14 to the CI matrix. Update docs and NIGHT_LOG.md. Done when: tests and ruff pass.

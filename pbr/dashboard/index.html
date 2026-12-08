@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230b6b4f'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23ffffff'/%3E%3C/svg%3E">
 <title>AlgaLife PBR — readings dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
 <style>
@@ -310,7 +311,9 @@
       color: "#0b6b4f",
       beginAtZero: true,
       hint: "How much light the culture scatters. Higher usually means more algae. " +
-        "Above about OD 1 (1 cm path) the sample should be diluted before it is trusted."
+        "The dashed red line is the configured linear-range limit (OD 1.0 by default " +
+        "for a 1 cm path); red triangles above it are outside the reliable range and " +
+        "should be diluted and measured again."
     },
     {
       key: "temperature",
@@ -352,6 +355,8 @@
     mixed: "simulated + measured (mixed)"
   };
 
+  var OUT_OF_RANGE_COLOUR = "#b00020";
+
   var panels = [];
   var chartsAvailable = false;
 
@@ -359,9 +364,10 @@
     return document.getElementById(id);
   }
 
-  function fmtValue(value) {
+  function fmtNumber(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return "n/a";
     var abs = Math.abs(value);
-    if (abs >= 100) return value.toFixed(0);
+    if (abs >= 1000) return value.toFixed(0);
     if (abs >= 10) return value.toFixed(1);
     return value.toFixed(2);
   }
@@ -440,7 +446,7 @@
       var timeCell = document.createElement("td");
       timeCell.textContent = fmtFullTime(Date.parse(point.t));
       var valueCell = document.createElement("td");
-      valueCell.textContent = fmtValue(point.v);
+      valueCell.textContent = fmtNumber(point.v);
       row.append(timeCell, valueCell);
       fragment.append(row);
     });
@@ -452,6 +458,33 @@
     panel.tableFilled = false;
     if (panel.tbody) panel.tbody.replaceChildren();
   }
+
+  var linearLimitPlugin = {
+    id: "linearLimit",
+    afterDatasetsDraw: function (chart, args, options) {
+      var limit = options ? options.value : null;
+      if (typeof limit !== "number" || !Number.isFinite(limit)) return;
+      var area = chart.chartArea;
+      if (!area) return;
+      var y = chart.scales.y.getPixelForValue(limit);
+      if (!Number.isFinite(y) || y < area.top || y > area.bottom) return;
+      var ctx = chart.ctx;
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = OUT_OF_RANGE_COLOUR;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(area.left, y);
+      ctx.lineTo(area.right, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = OUT_OF_RANGE_COLOUR;
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("linear-range limit " + fmtNumber(limit), area.left + 4, y - 2);
+      ctx.restore();
+    }
+  };
 
   function makeChart(panel) {
     if (typeof window.Chart !== "function") return null;
@@ -469,8 +502,18 @@
           pointRadius: 0,
           pointHitRadius: 8,
           tension: 0.25
+        }, {
+          label: "Above linear range",
+          data: [],
+          showLine: false,
+          pointRadius: 4,
+          pointStyle: "triangle",
+          pointBackgroundColor: OUT_OF_RANGE_COLOUR,
+          pointBorderColor: "#ffffff",
+          pointBorderWidth: 1
         }]
       },
+      plugins: panel.config.key === "optical_density" ? [linearLimitPlugin] : [],
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -480,6 +523,7 @@
         scales: {
           x: {
             type: "linear",
+            bounds: "data",
             grid: { display: false },
             ticks: {
               maxTicksLimit: 6,
@@ -490,7 +534,10 @@
           },
           y: {
             beginAtZero: panel.config.beginAtZero,
-            ticks: { maxTicksLimit: 6 },
+            ticks: {
+              maxTicksLimit: 6,
+              callback: function (value) { return fmtNumber(value); }
+            },
             title: { display: true, text: panel.config.unit }
           }
         },
@@ -502,10 +549,13 @@
                 return items.length ? fmtFullTime(items[0].parsed.x) : "";
               },
               label: function (item) {
-                return fmtValue(item.parsed.y) + " " + panel.config.unit;
+                var text = fmtNumber(item.parsed.y) + " " + panel.config.unit;
+                if (item.datasetIndex === 1) text += " — above linear range, dilute before use";
+                return text;
               }
             }
-          }
+          },
+          linearLimit: { value: null }
         }
       }
     });
@@ -590,9 +640,9 @@
       return b;
     }
     node.append(
-      "Whole-series CO₂ estimate: low ", bold(fmtValue(per.low)),
-      " / central ", bold(fmtValue(per.central)),
-      " / high ", bold(fmtValue(per.high)),
+      "Whole-series CO₂ estimate: low ", bold(fmtNumber(per.low)),
+      " / central ", bold(fmtNumber(per.central)),
+      " / high ", bold(fmtNumber(per.high)),
       " g CO₂ per litre of culture."
     );
     if (co2.biomass_decreased) {
@@ -664,9 +714,31 @@
 
       if (!panel.chart && points.length) panel.chart = makeChart(panel);
       if (panel.chart) {
-        panel.chart.data.datasets[0].data = points.map(function (point) {
+        var plotted = points.map(function (point) {
           return { x: Date.parse(point.t), y: point.v };
         });
+        panel.chart.data.datasets[0].data = plotted;
+        var limit = typeof data.linear_limit === "number" ? data.linear_limit : null;
+        panel.chart.data.datasets[1].data = limit === null
+          ? []
+          : plotted.filter(function (point) { return point.y > limit; });
+        panel.chart.options.plugins.linearLimit.value =
+          panel.config.key === "optical_density" ? limit : null;
+        if (plotted.length) {
+          var firstX = plotted[0].x;
+          var lastX = plotted[0].x;
+          plotted.forEach(function (point) {
+            if (point.x < firstX) firstX = point.x;
+            if (point.x > lastX) lastX = point.x;
+          });
+          if (firstX === lastX) {
+            /* A single reading has no width; centre it in a 30-second window. */
+            firstX -= 15000;
+            lastX += 15000;
+          }
+          panel.chart.options.scales.x.min = firstX;
+          panel.chart.options.scales.x.max = lastX;
+        }
         panel.chart.update("none");
       }
 
@@ -762,14 +834,6 @@
     ["power_w", "fc-power"],
     ["setup_cost", "fc-setup-cost"]
   ];
-
-  function fmtNumber(value) {
-    if (typeof value !== "number" || !Number.isFinite(value)) return "n/a";
-    var abs = Math.abs(value);
-    if (abs >= 1000) return value.toFixed(0);
-    if (abs >= 10) return value.toFixed(1);
-    return value.toFixed(2);
-  }
 
   function rangeText(range, unit) {
     return "low " + fmtNumber(range.low) +

@@ -508,6 +508,33 @@
 - Files changed: `MORNING_REPORT.md`, `TASKS.md`, `NIGHT_LOG.md`.
 - Uncertain: the Round 2 open decisions are restated, none resolved.
 
+### Task 21 — Dashboard polish
+
+- `DeviceSeries` now carries `linear_limit` (default `pbr.od.DEFAULT_LINEAR_LIMIT`,
+  overridable per call) and the series payload exposes it. The dashboard draws a dashed
+  red line at that limit on the OD chart, labels it, and draws readings above it as red
+  triangles; the tooltip says to dilute them.
+- Every chart sets the x-axis `min`/`max` from its own points (a single reading gets a
+  30-second window so it stays visible), so the axis spans exactly the data range.
+- One `fmtNumber` function now formats every number (tables, tooltips, y-axis ticks, CO2
+  summary, forecast) with `toFixed`, so the decimal separator is a dot regardless of
+  browser locale. Removed the duplicate formatter.
+- Added an inline SVG favicon (`data:image/svg+xml`) so the page has an icon without a
+  second request or file.
+- Regenerated `docs/img/demo-01-timeseries.png` from a fresh 7-day Spirulina run (676
+  readings, 2026-12-01 12:44 UTC to 2026-12-08 12:44 UTC) and `docs/img/dashboard.png`
+  (1280x2000) with headless Chromium from that run; both still show SIMULATED DATA.
+- Files changed: `pbr/series.py`, `pbr/dashboard/index.html`, `docs/dashboard.md`,
+  `tests/test_dashboard.py`, `tests/test_series.py`, `docs/img/`, `TASKS.md`,
+  `NIGHT_LOG.md`.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 319 passed, 1 warning;
+  `.venv/bin/ruff check .` -> clean. The screenshot shows the dashed limit at OD 1.00,
+  red triangles above it, a dot-decimal y-axis, and the x-axis starting and ending at
+  the data.
+- Uncertain: date tick labels still use the browser's language and timezone; only
+  numbers were pinned to dot decimals. The OD triangles sit on the line and are small,
+  so at 1280 px they are visible but not prominent.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -574,3 +601,7 @@
 - Task 19: only the CLI default changed. `pbr.model.growth.simulate` still defaults to
   2024-01-01 UTC, so direct library calls, the forecast, and tests stay deterministic;
   pass `start=` for another date.
+
+- Task 21: only numbers are locale-pinned. Date tick labels still use the browser's
+  language and timezone, so the screenshot's clock times are local while the stored
+  readings are UTC. Say if you want dates pinned to UTC and English too.

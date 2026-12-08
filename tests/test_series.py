@@ -12,6 +12,7 @@ from pbr.co2 import (
     Calibration,
     PlaceholderCalibrationWarning,
 )
+from pbr.od import DEFAULT_LINEAR_LIMIT
 from pbr.schema import ReadingRecord
 from pbr.series import CHART_QUANTITIES, device_series, devices
 from pbr.storage import ReadingStore
@@ -169,6 +170,15 @@ def test_payload_without_co2_is_explicit_none() -> None:
 
     assert payload["co2"] is None
     assert payload["co2_cumulative"] == []
+
+
+def test_payload_reports_the_configured_linear_limit() -> None:
+    with store_with([record("temperature", 30.0)]) as store:
+        default = device_series(store, "dev-01").to_payload()
+        tighter = device_series(store, "dev-01", linear_limit=0.8).to_payload()
+
+    assert default["linear_limit"] == DEFAULT_LINEAR_LIMIT
+    assert tighter["linear_limit"] == 0.8
 
 
 def test_placeholder_warning_is_not_leaked_by_aggregation() -> None:
