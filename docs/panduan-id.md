@@ -290,12 +290,15 @@ Untuk menghapus data satu perangkat dari database lokal:
 
 ```bash
 python -m pbr withdraw demo-01 --db pbr.db
+python -m pbr withdraw demo-01 --db pbr.db --yes
 ```
 
-`withdraw` langsung menghapus semua pembacaan perangkat itu dan tanda publish-nya.
-Tindakan ini tidak bisa dibatalkan. Salinan yang sudah diekspor, screenshot, atau file
-yang sudah dikirim ke orang lain tidak bisa ditarik kembali. Buat cadangan dulu kalau
-data masih mungkin dibutuhkan.
+`withdraw` meminta konfirmasi dulu: ketik `y` lalu tekan Enter. Jawaban lain membatalkan
+perintah tanpa menghapus apa pun. Untuk skrip atau proses otomatis, tambahkan `--yes`
+supaya pertanyaan itu dilewati. Setelah dikonfirmasi, semua pembacaan perangkat itu dan
+tanda publish-nya langsung dihapus dan tindakan ini tidak bisa dibatalkan. Salinan yang
+sudah diekspor, screenshot, atau file yang sudah dikirim ke orang lain tidak bisa ditarik
+kembali. Buat cadangan dulu kalau data masih mungkin dibutuhkan.
 
 ### Apa yang berubah saat published
 

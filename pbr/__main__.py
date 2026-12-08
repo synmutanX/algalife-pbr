@@ -146,6 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     withdraw_parser.add_argument("device", metavar="DEVICE", help="device id to withdraw")
     withdraw_parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="skip the confirmation prompt (for scripts and unattended runs)",
+    )
+    withdraw_parser.add_argument(
         "--db",
         default="pbr.db",
         metavar="PATH",
@@ -416,9 +421,25 @@ def _unpublish(args: argparse.Namespace) -> int:
 
 
 def _withdraw(args: argparse.Namespace) -> int:
-    """Delete a device's readings and publish setting."""
+    """Delete a device's readings and publish setting, after confirmation."""
     if _missing_database(args.db):
         return 1
+    if not args.yes:
+        try:
+            answer = input(
+                f"device {args.device!r}: delete all readings and the publish setting? "
+                "This cannot be undone. [y/N] "
+            )
+        except EOFError:
+            print(
+                "error: no answer on stdin; nothing was deleted "
+                "(use --yes for non-interactive runs)",
+                file=sys.stderr,
+            )
+            return 1
+        if answer.strip().lower() not in {"y", "yes"}:
+            print(f"device {args.device!r}: cancelled; nothing was deleted")
+            return 0
     try:
         with ReadingStore(args.db) as store:
             deleted = store.withdraw(args.device)

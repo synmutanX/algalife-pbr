@@ -535,6 +535,32 @@
   numbers were pinned to dot decimals. The OD triangles sit on the line and are small,
   so at 1280 px they are visible but not prominent.
 
+### Task 22 — Safer withdraw + CI
+
+- `python -m pbr withdraw DEVICE` now asks before deleting:
+  `device 'demo-01': delete all readings and the publish setting? This cannot be undone. [y/N]`.
+  `y` or `yes` (any case) proceeds. Any other answer prints
+  `device 'demo-01': cancelled; nothing was deleted` and exits 0 without touching the
+  database. Closed stdin prints an error, exits 1, and deletes nothing. `--yes` skips the
+  prompt for scripts and unattended runs; the tests use it.
+- Added tests for the prompt accepting `y`/`yes`, cancelling on another answer, and
+  failing safely with no stdin answer. The round-trip test asserts that `--yes` never
+  calls `input`.
+- CI matrix now tests Python 3.14 as well as 3.10 and 3.13.
+- Updated `docs/data-governance.md`, `docs/panduan-id.md`, `README.md` and
+  `MORNING_REPORT.md` (decision 2 had said there was no prompt), plus the Task 17
+  decision note above.
+- Files changed: `pbr/__main__.py`, `tests/test_cli.py`, `.github/workflows/ci.yml`,
+  `docs/data-governance.md`, `docs/panduan-id.md`, `README.md`, `MORNING_REPORT.md`,
+  `TASKS.md`, `NIGHT_LOG.md`.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 322 passed, 1 warning;
+  `.venv/bin/ruff check .` -> clean. End-to-end: `printf 'n\n' | ... withdraw` printed
+  the prompt then cancelled, exit 0, all 100 readings kept; closed stdin gave the error
+  and exit 1; `printf 'yes\n' | ... withdraw` deleted 100 readings; `--yes` on the now
+  empty device reported 0.
+- Uncertain: the prompt does not preview the reading count, and a cancelled withdraw
+  exits 0, so a script must not read exit 0 as "deleted". `--yes` is the scriptable path.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -591,9 +617,9 @@
   `GET /readings?device_id=X`, `GET /devices`, the dashboard, and `pbr report` still
   show unpublished devices, because they are the owner's local view and the task
   only filtered the public exports. Say if you want per-device filtering there too.
-- Task 17: `withdraw` deletes immediately with no confirmation prompt, so it can be
-  scripted. It cannot recall exported copies. Keep a `published_only=False` backup
-  first if you may want the data again.
+- Task 17: `withdraw` is a permanent local delete. Task 22 added a confirmation prompt;
+  `--yes` skips it for scripts. It cannot recall exported copies. Keep a
+  `published_only=False` backup first if you may want the data again.
 - Task 17: there is no JSON export over HTTP, so "JSON export" means
   `ReadingStore.export_json`, which now defaults to published devices only. The API
   has no publish or delete endpoint, since it has no authentication.

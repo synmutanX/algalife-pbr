@@ -423,8 +423,12 @@ def test_simulate_publish_requires_db(
 
 
 def test_publish_unpublish_withdraw_round_trip(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    def _no_prompt(prompt: str = "") -> str:
+        raise AssertionError("--yes must not ask for confirmation")
+
+    monkeypatch.setattr("builtins.input", _no_prompt)
     db_path = tmp_path / "round-trip.db"
     code = _run(
         [
@@ -458,7 +462,7 @@ def test_publish_unpublish_withdraw_round_trip(
     with ReadingStore(db_path) as store:
         assert store.is_published("demo-01") is False
 
-    assert _run(["withdraw", "demo-01", "--db", str(db_path)]) == 0
+    assert _run(["withdraw", "demo-01", "--db", str(db_path), "--yes"]) == 0
     captured = capsys.readouterr()
     assert captured.out == (
         "device 'demo-01': withdrew 100 readings and its publish setting\n"
@@ -490,10 +494,96 @@ def test_withdraw_unknown_device_deletes_nothing(
     with ReadingStore(db_path):
         pass
 
-    assert _run(["withdraw", "unknown", "--db", str(db_path)]) == 0
+    assert _run(["withdraw", "unknown", "--db", str(db_path), "--yes"]) == 0
 
     captured = capsys.readouterr()
     assert captured.out == (
         "device 'unknown': withdrew 0 readings and its publish setting\n"
     )
     assert captured.err == ""
+
+
+def _seed_one_day(db_path: Path) -> None:
+    code = _run(
+        [
+            "simulate",
+            "--days",
+            "1",
+            "--start",
+            FIXED_START,
+            "--device",
+            "demo-01",
+            "--db",
+            str(db_path),
+        ]
+    )
+    assert code == 0
+
+
+def test_withdraw_prompts_and_proceeds_on_yes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "confirm.db"
+    _seed_one_day(db_path)
+    capsys.readouterr()
+    prompts: list[str] = []
+
+    def _answer_yes(prompt: str = "") -> str:
+        prompts.append(prompt)
+        return "yes"
+
+    monkeypatch.setattr("builtins.input", _answer_yes)
+
+    assert _run(["withdraw", "demo-01", "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': withdrew 100 readings and its publish setting\n"
+    )
+    assert captured.err == ""
+    assert len(prompts) == 1
+    assert "delete all readings" in prompts[0]
+    assert "[y/N]" in prompts[0]
+    with ReadingStore(db_path) as store:
+        assert store.count() == 0
+
+
+def test_withdraw_prompts_and_cancels_on_no(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "cancel.db"
+    _seed_one_day(db_path)
+    capsys.readouterr()
+    monkeypatch.setattr("builtins.input", lambda prompt="": "n")
+
+    assert _run(["withdraw", "demo-01", "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == "device 'demo-01': cancelled; nothing was deleted\n"
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.count() == 100
+
+
+def test_withdraw_without_stdin_answer_deletes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "eof.db"
+    _seed_one_day(db_path)
+    capsys.readouterr()
+
+    def _raise_eof(prompt: str = "") -> str:
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", _raise_eof)
+
+    assert _run(["withdraw", "demo-01", "--db", str(db_path)]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "error: no answer on stdin; nothing was deleted "
+        "(use --yes for non-interactive runs)\n"
+    )
+    with ReadingStore(db_path) as store:
+        assert store.count() == 100

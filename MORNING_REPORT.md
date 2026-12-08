@@ -154,9 +154,10 @@ New open decisions:
    `GET /devices`, the dashboard and `pbr report` still show unpublished devices, because
    they are the owner's local view. Say if you want the filter there too. There is no
    publish or delete endpoint over HTTP, because the API has no authentication.
-2. **`withdraw` deletes immediately** (task 17). There is no confirmation prompt, and it
-   cannot recall copies already exported. Keep a `published_only=False` export first if
-   you may want the data again.
+2. **`withdraw` asks before deleting** (task 17; prompt added in task 22). Without
+   `--yes` it deletes nothing unless you answer `y` or `yes`, and it cannot recall copies
+   already exported. Keep a `published_only=False` export first if you may want the data
+   again.
 3. **Demo dates are now live** (task 19). A default `simulate` ends at the current time, so
    the committed images go stale; regenerate them before linking from elsewhere. The
    library default stays 2024-01-01 for the forecast and tests. The dashboard screenshot's

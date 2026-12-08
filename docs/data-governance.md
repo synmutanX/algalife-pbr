@@ -53,6 +53,7 @@ or copy the SQLite file.
 python -m pbr publish demo-01 --db pbr.db
 python -m pbr unpublish demo-01 --db pbr.db
 python -m pbr withdraw demo-01 --db pbr.db
+python -m pbr withdraw demo-01 --db pbr.db --yes
 python -m pbr simulate --device demo-01 --days 7 --db pbr.db --publish
 ```
 
@@ -76,7 +77,19 @@ device 'demo-01': published; its readings can appear in public exports
 device 'demo-01': unpublished; excluded from public exports
 ```
 
-`withdraw` prints:
+`withdraw` asks for confirmation first:
+
+```text
+device 'demo-01': delete all readings and the publish setting? This cannot be undone. [y/N]
+```
+
+Answer `y` or `yes` to delete. Any other answer prints
+`device 'demo-01': cancelled; nothing was deleted`, exits 0, and leaves the data in
+place. `--yes` skips the question; use it in scripts and unattended runs. If stdin is
+closed, `withdraw` prints an error, exits 1, and deletes nothing. The command block above
+shows the same `withdraw` with and without `--yes`.
+
+After confirmation, `withdraw` prints:
 
 ```text
 device 'demo-01': withdrew 676 readings and its publish setting
@@ -91,8 +104,9 @@ do not create the file.
 
 ## Withdrawal is permanent
 
-`withdraw` is immediate and local. It deletes that device's readings and its publish flag
-in one transaction. It cannot be undone, and it does not touch other devices.
+`withdraw` is local and permanent. After you confirm, it deletes that device's readings
+and its publish flag in one transaction. It cannot be undone, and it does not touch
+other devices.
 
 Withdrawal cannot recall copies. Any CSV or JSON file you exported, any screenshot, or any
 data you sent to another person stays where it is. Keep a backup before withdrawing: a
@@ -145,10 +159,11 @@ export is empty, publishes the device, checks that readings appear, then withdra
    curl http://127.0.0.1:8000/export.csv
    ```
 
-5. Withdraw the device. Its readings and publish flag are deleted locally.
+5. Withdraw the device. It asks for confirmation; `--yes` answers for this
+   non-interactive example. Its readings and publish flag are deleted locally.
 
    ```bash
-   python -m pbr withdraw demo-01 --db pbr.db
+   python -m pbr withdraw demo-01 --db pbr.db --yes
    ```
 
 The next public CSV has the header and no reading rows again.

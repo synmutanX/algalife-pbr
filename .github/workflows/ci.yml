@@ -1,5 +1,5 @@
 # CI: on every push and pull request, installs the package and dev extras on
-# Python 3.10 and 3.13, then runs `ruff check .` and the test suite.
+# Python 3.10, 3.13 and 3.14, then runs `ruff check .` and the test suite.
 # Untested until the first push (the repo has no remote yet); locally the same
 # tools run as `python -m ruff check .` and `python -m pytest -q`.
 name: ci
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.13"]
+        python: ["3.10", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
 

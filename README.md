@@ -76,8 +76,9 @@ curl http://127.0.0.1:8000/export.csv
   so they can be opened in a spreadsheet or checked with other tools. See
   [docs/data-governance.md](docs/data-governance.md).
 - **Your data, your choice.** Devices are private by default. Publishing is opt-in and
-  only changes what public exports include. `withdraw` deletes a device's readings and
-  its publish flag. See [docs/data-governance.md](docs/data-governance.md).
+  only changes what public exports include. `withdraw` asks for confirmation, then
+  deletes a device's readings and its publish flag; add `--yes` in scripts. See
+  [docs/data-governance.md](docs/data-governance.md).
 - **CO2 estimate.** The central value is 1.83 g CO2 fixed per gram of dry biomass
   (Chisti, Y. (2007) Biodiesel from microalgae, Biotechnology Advances 25:294-306). The
   1.65 to 2.02 g/g range comes from an assumed 45 to 55 percent carbon content. It is an
