@@ -160,9 +160,16 @@ states whether its readings are simulated or measured, and the dashboard shows t
 
 ## Licences
 
-Code in this repository is released under the MIT Licence; see [LICENSE](LICENSE). The hardware
-documentation and the data licences are **to be decided by Sofyan**. Suggested options are
-CERN-OHL-P for the hardware and CC-BY-4.0 for documentation and data; neither has been decided.
+- **Code** (`pbr/`, `firmware/`, `tests/`): MIT Licence, see [LICENSE](LICENSE).
+- **Hardware design** (`hardware/`): CERN Open Hardware Licence v2, Strongly Reciprocal
+  (CERN-OHL-S-2.0), see [hardware/LICENSE](hardware/LICENSE). Anyone may build, modify and
+  sell the reactor; anyone who distributes a modified design must share it under the same licence.
+- **Documentation and shared data** (`docs/`, demo data): Creative Commons Attribution 4.0
+  (CC-BY-4.0), see [docs/DATA-LICENSE.txt](docs/DATA-LICENSE.txt). Data from each reactor
+  belongs to whoever runs it, and they choose whether to share it
+  (see [docs/data-governance.md](docs/data-governance.md)).
+
+These licences cover the designs, code and data, not the AlgaLife name.
 BOM prices are rough estimates, so check them locally.
 
 ## Ringkasan (Bahasa Indonesia)
@@ -181,8 +188,7 @@ catatan simulasi ditandai `source="simulated"`. Cara menjalankan dengan cepat, d
 repo: (1) buat virtualenv dan pasang paket, (2) jalankan simulasi 7 hari dan terbitkan
 perangkat demo, (3) jalankan server. Setelah itu buka http://127.0.0.1:8000/ di browser, dan
 tekan Ctrl+C untuk berhenti. Format data terbuka punya delapan kolom, dan kolom `source`
-wajib diisi. Lisensi untuk dokumen hardware dan data belum diputuskan Sofyan; usulan
-sementaranya adalah CERN-OHL-P untuk hardware dan CC-BY-4.0 untuk dokumen dan data. Harga di
+wajib diisi. Lisensi: kode MIT, desain hardware CERN-OHL-S-2.0, dokumentasi dan data bersama CC-BY-4.0. Harga di
 BOM hanyalah perkiraan, jadi periksa harga di toko lokal.
 
 Panduan langkah demi langkah dalam Bahasa Indonesia ada di

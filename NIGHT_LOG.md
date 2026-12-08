@@ -631,3 +631,7 @@
 - Task 21: only numbers are locale-pinned. Date tick labels still use the browser's
   language and timezone, so the screenshot's clock times are local while the stored
   readings are UTC. Say if you want dates pinned to UTC and English too.
+### Licence decision (Sofyan, 8 Dec 2026)
+
+- Hardware design: CERN-OHL-S-2.0, chosen over CERN-OHL-P so that distributed modified
+  designs stay open. Documentation and shared data: CC-BY-4.0. Code stays MIT.
