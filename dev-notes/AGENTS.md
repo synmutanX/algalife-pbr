@@ -19,10 +19,10 @@ so it must be **honest, runnable in 3 commands, and clearly documented**.
 
 ## Starting point
 
-- `OD/` is the original v0 sketch (Nov 2024). It is a pure simulation with random numbers.
-  Known bug: `OD = 2 - (I0 / I)` is wrong and produces negative OD (see `OD/od_data.csv`).
-  **Do not delete or edit `OD/`, `nightlight/`, `nighlight-server/`.** Build the new code
-  beside them and mention in the README that `OD/` is the historical v0.
+- `legacy/OD/` is the original v0 sketch (Nov 2024). It is a pure simulation with random numbers.
+  Known bug: `OD = 2 - (I0 / I)` is wrong and produces negative OD (see `legacy/OD/od_data.csv`).
+  **Do not delete or edit `legacy/OD/`, `legacy/nightlight/`, `legacy/nighlight-server/`.** Build the new code
+  beside them and mention in the README that `legacy/OD/` is the historical v0.
 - New code goes in: `pbr/` (Python package), `tests/`, `docs/`, `hardware/`, `firmware/`.
 
 ## Hard rules

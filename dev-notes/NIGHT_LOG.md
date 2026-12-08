@@ -253,7 +253,7 @@
 - Rewrote `README.md` (170 lines): pitch (community-owned reactor + open, verifiable CO2
   data), the real dashboard screenshot, Status ("simulation + hardware design; hardware
   build next", no physical reactor), 3-command quickstart, "what to try next", what it
-  does, how it works with doc links, folder map, "Original v0 sketch lives in `OD/`",
+  does, how it works with doc links, folder map, "Original v0 sketch lives in `legacy/OD/`",
   roadmap (now/next/later), example report figure, contributing, licences, and a
   "Ringkasan (Bahasa Indonesia)" section.
 - Added `LICENSE` (MIT, "Copyright (c) 2026 Sofyan"). README states hardware and data
@@ -267,12 +267,12 @@
   SIMULATED DATA banner, five charts with data, forecast panel. Captured by a subagent
   that installed libnspr4/libnss3/libasound2t64 into `/tmp` (no sudo, system untouched).
 - `pyproject.toml`: `license = {text = "MIT"}`, dev extra pins `ruff==0.17.6`, and
-  `[tool.ruff].extend-exclude = ["OD", "nightlight", "nighlight-server"]` so repo-wide
+  `[tool.ruff].extend-exclude = ["legacy"]` so repo-wide
   `ruff check .` no longer lints the unmaintained legacy sketches (8 pre-existing errors
   there, not fixed because those folders must stay unmodified); `target-version = "py310"`.
 - Checks after the last edit: `.venv/bin/ruff check .` -> "All checks passed!";
-  `.venv/bin/python -m pytest -q` -> 291 passed, 1 warning; `ruff check OD nightlight
-  nighlight-server` still reports 8 (confirms the exclude is what makes `.` clean);
+  `.venv/bin/python -m pytest -q` -> 291 passed, 1 warning; `ruff check legacy` still
+  reports 8 (confirms the exclude is what makes `.` clean);
   README's 15 relative links all resolve; only citation is Chisti (2007).
 - Fresh-shell quickstart, tested in a `/tmp` copy with a separate venv, exactly as
   written: `python -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"`
@@ -299,7 +299,7 @@
   exists. Reports and the dashboard keep explicit simulated/mixed provenance labels.
 - Fixed: the v0 formula explanation had the sign range backwards. `2 - I0/I` goes negative
   for `I < I0/2`, not `I > I0/2` (checked against
-  `OD/microalgae_photobioreactor_iot.py` and the -2.5 values in `OD/od_data.csv`).
+  `legacy/OD/microalgae_photobioreactor_iot.py` and the -2.5 values in `legacy/OD/od_data.csv`).
 - Fixed: SQLite stored timestamps with variable precision, so text ordering and start/end
   filters were wrong for fractional seconds. Storage now uses fixed-width UTC microseconds
   internally; JSON/CSV exports keep the shorter ISO form.

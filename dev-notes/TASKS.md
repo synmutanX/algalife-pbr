@@ -13,7 +13,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
 - [x] **Task 2 — Correct optical density.**
   `pbr/od.py`: Beer–Lambert OD from blank and sample intensity, input validation,
   linear-range flag, and blank-averaging helper. Add a short note in `docs/` explaining
-  why the v0 formula in `OD/` was wrong.
+  why the v0 formula in `legacy/OD/` was wrong.
   Done when: tests cover known values (I = I0 → 0; I = I0/10 → 1.0), invalid input raises,
   and OD is never negative for I ≤ I0.
 
@@ -85,7 +85,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
   Rewrite the top-level `README.md`: one-paragraph pitch (community-owned reactor + open,
   verifiable CO2 data), screenshot PNG, 3-command quickstart with the simulator, project
   status ("simulation + hardware design; hardware build next"), roadmap, folder map,
-  "Original v0 sketch lives in `OD/`", contributing, and a short "Ringkasan (Bahasa Indonesia)"
+  "Original v0 sketch lives in `legacy/OD/`", contributing, and a short "Ringkasan (Bahasa Indonesia)"
   section. Add `LICENSE` (MIT for code) and note in README that hardware docs and data
   licences are **to be decided by Sofyan** (suggest CERN-OHL-P and CC-BY-4.0, do not decide).
   Add `.github/workflows/ci.yml` running ruff + pytest on push.

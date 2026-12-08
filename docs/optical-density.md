@@ -43,9 +43,9 @@ averages several blank readings into one I0. Use three or more readings, retake 
 whenever the LED, detector, or light path changes, and never average a blank taken with
 algae present.
 
-## Why the v0 formula in `OD/` was wrong
+## Why the v0 formula in `legacy/OD/` was wrong
 
-The November 2024 sketch in `OD/microalgae_photobioreactor_iot.py` computed
+The November 2024 sketch in `legacy/OD/microalgae_photobioreactor_iot.py` computed
 
 ```
 OD = 2 - (I0 / I)
@@ -56,11 +56,11 @@ Beer–Lambert in any base:
 
 - At `I = I0` it returns 1, not 0: a blank would look like a dense culture.
 - It turns negative as soon as `I < I0 / 2` — the lower part of the simulated range.
-  This is why `OD/od_data.csv` contains values such as -2.5.
+  This is why `legacy/OD/od_data.csv` contains values such as -2.5.
 - As `I` approaches 0 the true OD rises towards infinity, but this formula falls towards
   minus infinity, so it inverts the response.
 - No calibration factor or dilution can repair it: scaling and offsetting cannot turn a
   reciprocal into a logarithm.
 
-`pbr/od.py` replaces it. The `OD/` folder is kept unchanged as historical v0 and is not
+`pbr/od.py` replaces it. The `legacy/OD/` folder is kept unchanged as historical v0 and is not
 used by the current code.

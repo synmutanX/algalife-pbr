@@ -28,6 +28,9 @@ cooperative, or public, and only devices in the public tier appear in public exp
 Cooperative and public devices with an area code also feed area harvest totals; private
 devices never do.
 
+The software was built with an AI coding agent under Sofyan's direction; its task list and
+logs are in [`dev-notes/`](dev-notes/README.md).
+
 ## Quickstart
 
 From the repository root (Python 3.10 or newer):
@@ -134,20 +137,25 @@ curl http://127.0.0.1:8000/export.csv
 | `docs/` | Methods, data format, safety, calibration, and example images |
 | `hardware/` | Reference BOM, wiring, and assembly notes for the 5 L bench reactor |
 | `firmware/` | ESP32 MicroPython logger stub, marked UNTESTED ON HARDWARE |
-| `OD/` | Historical v0 sketch from November 2024, kept unmodified |
-| `nightlight/`, `nighlight-server/` | Earlier sketches, kept unmodified |
+| `legacy/OD/` | Historical v0 sketch from November 2024, kept unmodified |
+| `legacy/nightlight/`, `legacy/nighlight-server/` | Earlier sketches, kept unmodified |
 | `logs/` | Overnight runner logs, gitignored |
+| `dev-notes/` | The AI coding agent's task list, logs, and reports, kept for transparency |
 
 More detail: [hardware/BOM.md](hardware/BOM.md), [hardware/wiring.md](hardware/wiring.md),
 [hardware/assembly.md](hardware/assembly.md), and [docs/sensors.md](docs/sensors.md).
 
 ## Original v0 sketch
 
-`OD/` is the original v0 prototype from November 2024: a pure random-number simulation whose OD
-formula (`2 - I0/I`) is wrong and can produce negative optical density. It is kept unmodified
-for history. The correct method is in [docs/optical-density.md](docs/optical-density.md).
+`legacy/OD/` is the original v0 prototype from November 2024: a pure random-number simulation
+whose OD formula (`2 - I0/I`) is wrong and can produce negative optical density. It is kept
+unmodified for history. The correct method is in
+[docs/optical-density.md](docs/optical-density.md).
 
 ## Roadmap
+
+Apart from the simulator and the design documents, nothing here has been built or measured:
+no reactor exists, and no reading in this repository comes from a real culture.
 
 **Now**
 
@@ -155,16 +163,22 @@ for history. The correct method is in [docs/optical-density.md](docs/optical-den
 - Reference hardware design: parts list, wiring, and assembly notes.
 - A firmware stub that builds records in the open format.
 
-**Next**
+**Next — the 12-month plan**
 
-- Build the first physical reactor from [hardware/BOM.md](hardware/BOM.md).
-- Calibrate OD to biomass with a dilution series and replace the placeholder calibration.
-- Flash the firmware on an ESP32 and start collecting real measured records.
+- Build two or three reference reactors from [hardware/BOM.md](hardware/BOM.md) and run them.
+- Calibrate optical density to dry weight on each reactor with a dilution series, and replace
+  the placeholder calibration.
+- Run a pilot with community partners in Indonesia.
+- Build a cooperative sync server so cooperative-tier data from many reactors can be
+  aggregated.
+- Record harvests from real runs.
+- Run workshops and write Indonesian-language documentation.
 
 **Later**
 
-- Replace the illustrative model parameters with values derived from real runs.
-- Consider a trained model only when measured data exist.
+- Assemble and sell kits through a social enterprise.
+- Train a time-series model once two to three years of measured data exist.
+- Reach carbon-market-grade measurement.
 
 ## Reports
 

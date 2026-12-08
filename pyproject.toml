@@ -37,6 +37,6 @@ include = ["pbr*"]
 testpaths = ["tests"]
 
 [tool.ruff]
-extend-exclude = ["OD", "nightlight", "nighlight-server"]
+extend-exclude = ["legacy"]
 target-version = "py310"
 line-length = 100

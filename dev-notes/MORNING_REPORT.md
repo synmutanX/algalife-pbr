@@ -103,24 +103,24 @@ The full list is under "Decisions for Sofyan" in [NIGHT_LOG.md](NIGHT_LOG.md). L
 Build the 5 L bench version first, without the optional CO2 sensor. The required electronics total about Rp 550,000 in the BOM, and that is an estimate, not a quote.
 
 1. **Decide the remaining open items above.** The hardware and data licences are chosen: CERN-OHL-S-2.0 for the design, CC-BY-4.0 for documentation and shared data. Confirm the repository name, and create the remote only when you are ready. Then watch the CI workflow run for the first time.
-2. **Order the required electronics** from [hardware/BOM.md](hardware/BOM.md). Borrow the balance and drying oven for calibration instead of buying them.
-3. **Build and check the LED driver and photodiode amplifier** on a breadboard, following stage 1 of [hardware/assembly.md](hardware/assembly.md). Stop at the checkpoint: the LED should drop about 1.4–1.7 V across the 10 kΩ resistor, the amplifier reference should be 0 V, and the output should rise when light reaches the photodiode. Tune the LED resistor so the blank count lands roughly in the 1500–3500 ADC range noted in the design.
+2. **Order the required electronics** from [hardware/BOM.md](../hardware/BOM.md). Borrow the balance and drying oven for calibration instead of buying them.
+3. **Build and check the LED driver and photodiode amplifier** on a breadboard, following stage 1 of [hardware/assembly.md](../hardware/assembly.md). Stop at the checkpoint: the LED should drop about 1.4–1.7 V across the 10 kΩ resistor, the amplifier reference should be 0 V, and the output should rise when light reaches the photodiode. Tune the LED resistor so the blank count lands roughly in the 1500–3500 ADC range noted in the design.
 4. **Build the black 1 cm optical holder** (stage 2) and prove it is light-tight before putting culture in it.
 5. **Flash the firmware** (stage 4) after filling in WiFi, the API URL, and a unique device id. Do the pH two-point calibration before expecting a usable pH value. The first records should arrive with `source="measured"`.
-6. **Do the blank and the five-point OD750 to dry-weight dilution series** in [docs/calibration-protocol.md](docs/calibration-protocol.md). Replace `PLACEHOLDER_CALIBRATION` with the fitted slope and intercept, set `is_placeholder=False`, and give it a real id.
+6. **Do the blank and the five-point OD750 to dry-weight dilution series** in [docs/calibration-protocol.md](../docs/calibration-protocol.md). Replace `PLACEHOLDER_CALIBRATION` with the fitted slope and intercept, set `is_placeholder=False`, and give it a real id.
 7. **Only then use the CO2 and forecast numbers for decisions.** Compare measured growth with the presets; if it differs, update the preset parameters and record why.
 
-Read [docs/safety.md](docs/safety.md) before any wet run. Do not power the electronics while they are wet.
+Read [docs/safety.md](../docs/safety.md) before any wet run. Do not power the electronics while they are wet.
 
 ## 7. Where to look
 
-- [README.md](README.md) — pitch, quickstart, folder map, roadmap, Bahasa Indonesia summary.
+- [README.md](../README.md) — pitch, quickstart, folder map, roadmap, Bahasa Indonesia summary.
 - [TASKS.md](TASKS.md) — the checklist, all 28 tasks marked done.
 - [NIGHT_LOG.md](NIGHT_LOG.md) — per-task notes, checks, uncertainty, and the full decisions list.
-- [docs/](docs/) — methods: optical density, growth model, data format, sensors, CO2, dashboard, yield calculator, calibration, safety, harvests, harvest forecasting, data governance, and the cooperative agreement template.
-- [hardware/](hardware/) — BOM, wiring, assembly.
-- [firmware/esp32_micropython/main.py](firmware/esp32_micropython/main.py) — UNTESTED ON HARDWARE logger stub.
-- [tests/](tests/) — 537 tests covering the maths, storage, API, CLI, dashboard, report, forecast, harvests, area aggregates, and harvest forecasting.
+- [docs/](../docs/) — methods: optical density, growth model, data format, sensors, CO2, dashboard, yield calculator, calibration, safety, harvests, harvest forecasting, data governance, and the cooperative agreement template.
+- [hardware/](../hardware/) — BOM, wiring, assembly.
+- [firmware/esp32_micropython/main.py](../firmware/esp32_micropython/main.py) — UNTESTED ON HARDWARE logger stub.
+- [tests/](../tests/) — 537 tests covering the maths, storage, API, CLI, dashboard, report, forecast, harvests, area aggregates, and harvest forecasting.
 
 ## 8. Round 2 — second pass, same day
 
