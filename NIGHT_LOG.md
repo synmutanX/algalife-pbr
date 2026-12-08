@@ -675,6 +675,32 @@
   only devices that actually harvested in the period, not every device registered with
   that area. There is no date-range filter; the whole local database is bucketed.
 
+### Task 26 — Seasonal harvest forecast baseline
+
+- Added `pbr/harvest_forecast.py`: an illustrative 12-month climate table (daylight
+  PAR and temperature, wet season Nov–Apr), a seeded daily-step multi-reactor scenario
+  (default 6 reactors × 3 years × 100 L, batch harvest at 0.9 g/L, reset to 0.06 g/L,
+  every record `source="simulated"`), gap-filled monthly totals, two numpy-only
+  baselines (seasonal-naive and a mechanistic climate-index fit), an expanding-window
+  backtest with MAE/RMSE/relative MAE/bias, JSON payloads, and a text report.
+- Added `python -m pbr harvest-forecast --area CODE [--simulate] [--db PATH] ...`.
+  The simulated scenario is the default; `--db PATH` reads only cooperative/public
+  harvests for that area and refuses fewer than `--min-devices` (default 5) distinct
+  devices, matching the aggregate privacy rule. `--simulate` forces the scenario.
+- Added `tests/test_harvest_forecast.py` (39 tests), `docs/harvest-forecast.md`, and a
+  README bullet.
+- Files changed: `pbr/harvest_forecast.py` (new), `pbr/__main__.py`,
+  `tests/test_harvest_forecast.py` (new), `docs/harvest-forecast.md` (new), `README.md`,
+  `TASKS.md`, `NIGHT_LOG.md`.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 537 passed, 1 warning;
+  `.venv/bin/ruff check .` -> clean. `harvest-forecast --area demo-area` (default
+  simulation) -> 36 months, 1603 simulated harvests, backtest n=12 for both baselines;
+  `--json` parsed and had `source=simulated_scenario`. DB mode is covered by tests with
+  private/other-area exclusion and a 4-device refusal.
+- Uncertain: the scenario is deliberately simple (monthly climate steps, daily timestep,
+  one harvest per device per day) and is not evidence of real-world accuracy. The
+  default scenario start is fixed at 2023-01-01 for reproducibility, not the current date.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -785,3 +811,16 @@
 - Task 25: the CLI requires `--area` and `--period`; the HTTP endpoint requires `period`
   but allows all areas. There is no date range, pagination, or per-source mass split.
   Say if the cooperative needs any of those before real data arrives.
+
+- Task 26: `harvest-forecast` defaults to the illustrative simulated scenario so the
+  command in TASKS.md runs on a fresh checkout. Pass `--db PATH` to read area history
+  instead; `--simulate` forces the scenario back. Say if you want database mode to be
+  the default once real harvests exist.
+- Task 26: the backtest trains on at most the 12 months before the 12-month test window
+  (24 months minimum) and uses an expanding window. With less than 24 months, the
+  forecast still prints but the backtest is skipped. Say if you want a different split
+  or a rolling-origin report.
+- Task 26: the mechanistic baseline fits one level from history; it does not learn
+  per-device behavior or use rainfall, humidity, or nutrient inputs. It uses dry mass
+  when every harvest has a dry mass, otherwise wet mass for the whole history. The
+  output always says which basis is used.

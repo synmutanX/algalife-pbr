@@ -108,6 +108,10 @@ curl http://127.0.0.1:8000/export.csv
 - **Forecast calculator.** `python -m pbr forecast` estimates biomass, CO2, and money for a
   planned run. Biomass price, electricity price, power draw, and setup cost are user inputs
   with no defaults. It is not financial advice.
+- **Harvest forecast baselines.** `python -m pbr harvest-forecast --area demo-area`
+  forecasts monthly harvest mass for a simulated six-reactor area and backtests two simple
+  baselines. See [docs/harvest-forecast.md](docs/harvest-forecast.md); outputs are simulated
+  illustrative baselines, not real-world accuracy claims.
 
 ## How it works
 

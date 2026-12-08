@@ -23,6 +23,18 @@ from .aggregate import (
 )
 from .forecast import ForecastInput, MechanisticForecaster, Prices, format_forecast
 from .harvest import harvests_from_simulation
+from .harvest_forecast import (
+    DEFAULT_BACKTEST_MONTHS,
+    DEFAULT_FORECAST_MONTHS,
+    DEFAULT_SCENARIO_DEVICES,
+    DEFAULT_SCENARIO_SEED,
+    DEFAULT_SCENARIO_START,
+    DEFAULT_SCENARIO_YEARS,
+    build_report,
+    format_harvest_forecast,
+    monthly_totals,
+    simulate_area,
+)
 from .model import PRESETS, growth
 from .schema import (
     SOURCES,
@@ -55,6 +67,21 @@ def _min_devices(value: str) -> int:
         ) from None
     if count < 2:
         raise argparse.ArgumentTypeError(f"expected an integer >= 2, got {value!r}")
+    return count
+
+
+def _month_count(value: str) -> int:
+    """Parse an integer month count between 1 and 12."""
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"expected an integer between 1 and 12, got {value!r}"
+        ) from None
+    if not 1 <= count <= 12:
+        raise argparse.ArgumentTypeError(
+            f"expected an integer between 1 and 12, got {value!r}"
+        )
     return count
 
 
@@ -394,6 +421,101 @@ def build_parser() -> argparse.ArgumentParser:
         help="existing SQLite database to read (default: %(default)s)",
     )
     aggregate_parser.set_defaults(handler=_aggregate)
+
+    harvest_forecast_parser = subparsers.add_parser(
+        "harvest-forecast",
+        help="forecast monthly harvest from a seasonal baseline",
+        description=(
+            "Forecast monthly harvest mass for one area from the illustrative "
+            "simulated scenario (the default) or from shared harvests stored in "
+            "a local database (--db PATH). Reports a seasonal-naive and a "
+            "mechanistic-climate baseline, with a backtest on the same "
+            "simulated or stored history. Forecasts are estimates, not a "
+            "real-world accuracy claim."
+        ),
+    )
+    harvest_forecast_parser.add_argument(
+        "--area",
+        required=True,
+        metavar="CODE",
+        help="coarse area code to forecast, such as a district code",
+    )
+    source = harvest_forecast_parser.add_mutually_exclusive_group()
+    source.add_argument(
+        "--simulate",
+        action="store_true",
+        help="use the illustrative in-memory scenario (the default without --db)",
+    )
+    source.add_argument(
+        "--db",
+        default=None,
+        metavar="PATH",
+        help="read shared harvests from this SQLite database (default: simulate)",
+    )
+    harvest_forecast_parser.add_argument(
+        "--devices",
+        type=int,
+        default=DEFAULT_SCENARIO_DEVICES,
+        metavar="N",
+        help="simulated devices (default: %(default)s; scenario only)",
+    )
+    harvest_forecast_parser.add_argument(
+        "--years",
+        type=float,
+        default=DEFAULT_SCENARIO_YEARS,
+        metavar="Y",
+        help="simulated years (default: %(default)s; scenario only)",
+    )
+    harvest_forecast_parser.add_argument(
+        "--start",
+        type=_timestamp,
+        default=DEFAULT_SCENARIO_START,
+        metavar="TIMESTAMP",
+        help="scenario start time (default: %(default)s; scenario only)",
+    )
+    harvest_forecast_parser.add_argument(
+        "--seed",
+        type=int,
+        default=DEFAULT_SCENARIO_SEED,
+        metavar="N",
+        help="scenario random seed (default: %(default)s; scenario only)",
+    )
+    harvest_forecast_parser.add_argument(
+        "--preset",
+        choices=sorted(PRESETS),
+        default="spirulina",
+        help="growth preset (default: %(default)s)",
+    )
+    harvest_forecast_parser.add_argument(
+        "--months",
+        type=_month_count,
+        default=DEFAULT_FORECAST_MONTHS,
+        metavar="N",
+        help="forecast horizon in months, 1-12 (default: %(default)s)",
+    )
+    harvest_forecast_parser.add_argument(
+        "--backtest-months",
+        type=_month_count,
+        default=DEFAULT_BACKTEST_MONTHS,
+        metavar="N",
+        help="backtest horizon in months, 1-12 (default: %(default)s)",
+    )
+    harvest_forecast_parser.add_argument(
+        "--min-devices",
+        type=_min_devices,
+        default=DEFAULT_MIN_DEVICES,
+        metavar="K",
+        help=(
+            "minimum distinct devices before output is shown "
+            "(default: %(default)s; must be at least 2)"
+        ),
+    )
+    harvest_forecast_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print the forecast as JSON instead of text",
+    )
+    harvest_forecast_parser.set_defaults(handler=_harvest_forecast)
 
     serve_parser = subparsers.add_parser(
         "serve",
@@ -892,6 +1014,65 @@ def _aggregate(args: argparse.Namespace) -> int:
         print(json.dumps(report.to_payload()))
     else:
         print(format_aggregate_report(report))
+    return 0
+
+
+def _harvest_forecast(args: argparse.Namespace) -> int:
+    """Forecast monthly harvest from a simulated scenario or shared history."""
+    try:
+        if args.simulate or args.db is None:
+            if args.devices < args.min_devices:
+                raise ValueError(
+                    f"scenario has {args.devices} devices, fewer than the minimum "
+                    f"of {args.min_devices} sharing devices"
+                )
+            harvests = simulate_area(
+                area_code=args.area,
+                devices=args.devices,
+                years=args.years,
+                start=args.start,
+                seed=args.seed,
+                preset=args.preset,
+            )
+            series = monthly_totals(harvests, area_code=args.area)
+            source = "simulated_scenario"
+            label = "simulated scenario"
+        else:
+            if _missing_database(args.db):
+                return 1
+            with ReadingStore(args.db) as store:
+                shared = store.shared_harvests(area_code=args.area)
+            if not shared:
+                print(
+                    f"error: no shared harvests for area {args.area!r}",
+                    file=sys.stderr,
+                )
+                return 1
+            harvests = [entry.harvest for entry in shared]
+            distinct = len({record.device_id for record in harvests})
+            if distinct < args.min_devices:
+                raise ValueError(
+                    f"area {args.area!r} has {distinct} distinct devices, fewer "
+                    f"than the minimum of {args.min_devices}"
+                )
+            series = monthly_totals(harvests, area_code=args.area)
+            source = "database"
+            label = "database"
+        report = build_report(
+            series,
+            months=args.months,
+            backtest_months=args.backtest_months,
+            preset=args.preset,
+        )
+    except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        payload = report.to_payload()
+        payload["source"] = source
+        print(json.dumps(payload))
+    else:
+        print(format_harvest_forecast(report, source=label))
     return 0
 
 
