@@ -700,6 +700,35 @@
 - Uncertain: the scenario is deliberately simple (monthly climate steps, daily timestep,
   one harvest per device per day) and is not evidence of real-world accuracy. The
   default scenario start is fixed at 2023-01-01 for reproducibility, not the current date.
+### Task 27 — Governance docs
+
+- Updated `docs/data-governance.md`: "Cooperative in practice" (what a member gets
+  back: area-period totals only, never per-device rows), a "Minimum group size"
+  subsection (default 5, floor 2, ISO Monday weeks and calendar months in UTC,
+  suppressed groups), a verified `share --changed-by`/consent example, a link to the
+  template, and the decided licences (MIT, CERN-OHL-S-2.0, CC-BY-4.0) in place of
+  "not decided".
+- Rewrote section 7 of `docs/panduan-id.md`: three-tier table, `share` examples with
+  verified outputs, `publish`/`unpublish` aliases, area-code rules, minimum group
+  size with a runnable `harvest add` + `aggregate` suppression example, consent
+  records and Python snippet, expanded `withdraw`, licence update, template link.
+  Also updated Langkah 2, troubleshooting, glossary and section 11.
+- Added `docs/data-cooperative-agreement-template.md`: full English and Bahasa
+  Indonesia template, marked "template, not legal advice"; what members share, what
+  they get back, licence, leaving and withdrawing, limits, signatures.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 537 passed,
+  1 warning; `.venv/bin/ruff check .` -> clean; link/anchor and fence check on the
+  three docs -> 0 problems; every quoted governance command run in `/tmp`
+  (`simulate`, all `share` variants including clearing the area, `publish`/
+  `unpublish`, `harvest add`, `aggregate` shown and suppressed, consent snippet,
+  `withdraw` prompt/cancel/`--yes`, `serve` + `/export.csv` line counts 1 -> 677 ->
+  1, `report` PNG, `forecast` with and without prices, template `share`/`withdraw`).
+  All outputs matched the docs.
+- Files changed: `docs/data-governance.md`, `docs/panduan-id.md`,
+  `docs/data-cooperative-agreement-template.md` (new), `TASKS.md`, `NIGHT_LOG.md`.
+- Uncertain: the Indonesian text still needs a native-speaker review. The template is
+  a starting point, not legal advice, and describes current software: tiers are local
+  labels, there is no upload or sync, and aggregates come from a local database.
 
 ## Decisions for Sofyan
 
@@ -824,3 +853,13 @@
   per-device behavior or use rainfall, humidity, or nutrient inputs. It uses dry mass
   when every harvest has a dry mass, otherwise wet mass for the whole history. The
   output always says which basis is used.
+
+- Task 27: the cooperative agreement template is a starting point only, not legal
+  advice. It describes the current software: a tier is a local label, nothing is
+  uploaded or synced, and a group must decide how it collects members' databases.
+  Say if you want a built-in sync or export/import handoff for cooperatives.
+- Task 27: `withdraw` cannot recall copies or group totals already shared or
+  exported. The template says so, but a cooperative may want a written notice period
+  or a backup rule; that is a group decision, not a software setting.
+- Task 27: the Indonesian governance text needs a native-speaker review before it is
+  used with members.

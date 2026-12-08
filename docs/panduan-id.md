@@ -96,9 +96,9 @@ Simulated 676 readings for device 'demo-01' (preset=spirulina, days=7.0, seed=0,
 Angka 676 berasal dari 169 titik waktu dikali 4 sensor. Setiap catatan diberi tanda
 `source="simulated"`. Tanda ini berarti data berasal dari model, bukan dari pengukuran.
 
-Opsi `--publish` menandai perangkat `demo-01` sebagai "published". Artinya, data perangkat
-ini boleh muncul di ekspor publik seperti `/export.csv`. Lihat bagian 7 untuk arti
-publishing dan cara menariknya kembali.
+Opsi `--publish` adalah alias yang langsung menetapkan perangkat `demo-01` ke tingkat
+`public`. Artinya, data perangkat ini boleh muncul di ekspor publik seperti
+`/export.csv`. Lihat bagian 7 untuk tiga tingkat berbagi dan cara menariknya kembali.
 
 ### Langkah 3 — jalankan server dan dashboard
 
@@ -271,53 +271,219 @@ Data milik orang yang menjalankan reaktor. Data disimpan di file SQLite lokal be
 `pbr.db`. Tidak ada unggahan otomatis. File itu bisa disalin, dicadangkan, atau
 dipindahkan seperti file biasa.
 
-### Privat secara bawaan
+### Tiga tingkat berbagi
 
-Setiap perangkat baru bersifat privat. Publishing adalah pilihan (opt-in), bukan
-bawaan. Satu perintah menandai satu perangkat sebagai published:
+Setiap perangkat punya satu tingkat berbagi (sharing tier). Tingkat ini hanya label
+lokal di database Anda. Tingkat bukan unggahan, bukan lisensi, dan bukan kontrol akses.
+Perangkat baru selalu `private`.
+
+| Tingkat | Muncul di ekspor publik? | Dihitung di agregat area? | Artinya |
+| --- | --- | --- | --- |
+| `private` | tidak | tidak | Bawaan. Hanya tampilan lokal dan tampilan pemilik yang memperlihatkan perangkat. |
+| `cooperative` | tidak | ya, dengan kode area | Label untuk berbagi di dalam koperasi. Panennya ikut dihitung kalau kode area diisi. |
+| `public` | ya | ya, dengan kode area | Pembacaan dan panennya boleh muncul di ekspor publik. Panennya ikut dihitung kalau kode area diisi. |
+
+Ekspor publik adalah tampilan untuk orang luar: `GET /readings` dan `GET /harvests`
+tanpa filter perangkat, `GET /export.csv`, dan ekspor `pbr.storage.ReadingStore` dengan
+pengaturan bawaan. Catatan panen mengikuti aturan yang sama. Panen hanya ikut ekspor
+publik kalau perangkatnya `public`.
+
+Tampilan pemilik tetap memperlihatkan semua perangkat, apa pun tingkatnya:
+`GET /readings?device_id=...`, `GET /harvests?device_id=...`, `GET /devices`, dashboard,
+`python -m pbr report`, dan `python -m pbr harvest list`.
+
+Karena hanya label lokal, mengubah tingkat tidak mengirim data ke mana pun. API lokal
+juga tidak punya login. Siapa pun yang bisa menjangkau server bisa meminta perangkat
+dengan id tertentu, apa pun tingkatnya. Jalankan server hanya di 127.0.0.1 (bawaan)
+atau jaringan lokal yang dipercaya.
+
+### Mengatur tingkat dan kode area
+
+Gunakan `share`. Minimal salah satu dari `--tier` dan `--area-code` harus diisi.
+Contoh berikut berurutan pada satu perangkat.
+
+```bash
+python -m pbr share demo-01 --tier public --db pbr.db
+```
+
+```text
+device 'demo-01': sharing tier public; area_code not set; consent recorded by 'owner'
+```
+
+Tambah kode area tanpa mengubah tingkat:
+
+```bash
+python -m pbr share demo-01 --area-code ID-JB-01 --db pbr.db
+```
+
+```text
+device 'demo-01': area_code ID-JB-01; sharing tier unchanged at 'public'
+```
+
+Ubah keduanya sekaligus:
+
+```bash
+python -m pbr share demo-01 --tier cooperative --area-code ID-JB-01 --db pbr.db
+```
+
+```text
+device 'demo-01': sharing tier cooperative; area_code ID-JB-01; consent recorded by 'owner'
+```
+
+`--changed-by NAMA` mencatat siapa yang melakukan perubahan. Bawaannya `owner`. Nama
+ini diisi sendiri, bukan verifikasi identitas.
+
+```bash
+python -m pbr share demo-01 --tier cooperative --area-code ID-JB-01 --changed-by Bu-Rina --db pbr.db
+```
+
+```text
+device 'demo-01': sharing tier cooperative; area_code ID-JB-01; consent recorded by 'Bu-Rina'
+```
+
+`publish` dan `unpublish` masih bisa dipakai. Keduanya sekarang alias: `publish` sama
+dengan `--tier public`, dan `unpublish` sama dengan `--tier private`. Keduanya juga
+menerima `--changed-by`.
 
 ```bash
 python -m pbr publish demo-01 --db pbr.db
 ```
 
-Untuk membatalkan tanda itu:
+```text
+device 'demo-01': published; its readings can appear in public exports
+```
 
 ```bash
 python -m pbr unpublish demo-01 --db pbr.db
 ```
 
-Untuk menghapus data satu perangkat dari database lokal:
+```text
+device 'demo-01': unpublished; excluded from public exports
+```
+
+Aturan kode area:
+
+- tulis teks bebas berupa label kasar tingkat kecamatan, misalnya `ID-JB-01`;
+- jangan pernah menulis koordinat GPS atau alamat lengkap;
+- panjang maksimal 64 karakter; spasi di awal dan akhir dibuang;
+- kode area kosong (`--area-code ''`) menghapus kode area;
+- agregat memakai kode area yang berlaku saat perintah agregat dijalankan.
+
+Mengubah kode area saja tidak mengubah tingkat dan tidak menambah catatan persetujuan.
+
+### Kelompok minimum dan agregat
+
+`aggregate` menjumlahkan panen per kode area dan per periode. Hanya perangkat
+`cooperative` atau `public` yang punya kode area yang dihitung. Perangkat `private` dan
+perangkat tanpa kode area tidak pernah dihitung.
+
+Untuk mencoba di `pbr.db` dari langkah 2, kembalikan `demo-01` ke tingkat
+`cooperative`, tambahkan satu catatan panen simulasi, lalu jalankan agregat.
+Perangkat sudah punya kode area `ID-JB-01` dari contoh di atas.
+
+```bash
+python -m pbr share demo-01 --tier cooperative --db pbr.db
+python -m pbr harvest add --device demo-01 --wet-mass-g 4.1 --dry-mass-g 0.8 --method simulated_threshold --timestamp 2026-01-01T00:00:00Z --db pbr.db
+python -m pbr aggregate --area ID-JB-01 --period month --db pbr.db
+```
+
+```text
+area 'ID-JB-01', period month, minimum 5 devices
+no group met the minimum of 5 devices
+suppressed: 1 group with fewer than 5 devices
+```
+
+Satu perangkat masih di bawah batas 5, jadi kelompoknya disembunyikan. Program hanya
+melaporkan jumlah kelompok yang disembunyikan, bukan totalnya.
+
+Jika jumlah perangkat mencapai batas, keluarannya berisi satu baris per kelompok.
+Contoh ilustratif untuk enam perangkat (angka dibuat-buat, bukan dari `pbr.db`):
+
+```text
+area 'ID-JB-01', period month, minimum 5 devices
+2026-01: 6 devices, 6 harvests, 60 g wet, 12 g dry (6 recorded); 6 simulated, 0 measured
+```
+
+- `--period week` memakai minggu ISO: mulai Senin, kunci seperti `2026-W01`.
+- `--period month` memakai bulan kalender: kunci seperti `2026-01`.
+- Keduanya memakai waktu UTC.
+- `--min-devices K` mengubah batas minimum. Bawaannya 5 perangkat berbeda. Nilai
+  terkecil yang diterima adalah 2.
+- Hasilnya hanya total kelompok. Tidak ada id perangkat dan tidak ada baris per
+  perangkat.
+
+### Catatan persetujuan
+
+Setiap kali tingkat berbagi diatur lewat `share`, `publish`, atau `unpublish`, program
+menambah satu catatan persetujuan (consent record) di database lokal. Perintah
+`simulate --publish` juga menambah catatan yang sama. Catatan berisi id perangkat,
+tingkat baru, waktu UTC, dan nama `changed_by`. Nama itu diisi sendiri; bawaannya
+`owner`. Nama tersebut bukan verifikasi identitas dan tidak dicek ke akun mana pun.
+
+Perubahan kode area saja tidak menambah catatan persetujuan, karena tingkatnya tidak
+berubah. `withdraw` menghapus semua catatan persetujuan perangkat itu.
+
+Lihat tingkat dan riwayat persetujuan dari Python:
+
+```python
+from pbr.storage import ReadingStore
+
+with ReadingStore("pbr.db") as store:
+    print(store.get_sharing_tier("demo-01"))  # private kalau belum ada baris
+    print(store.get_area_code("demo-01"))  # None kalau belum diisi
+    for consent in store.consents(device_id="demo-01"):
+        print(consent.changed_at, consent.sharing_tier, consent.changed_by)
+```
+
+Contoh satu baris (waktu bisa berbeda):
+`2026-12-08 16:47:53.451299+00:00 cooperative Sofyan`.
+
+### Menarik data (withdraw)
+
+`withdraw` menghapus data satu perangkat dari database lokal: semua pembacaan, semua
+catatan panen, pengaturan berbagi (tingkat dan kode area), dan catatan persetujuannya.
+Perangkat lain tidak disentuh. Tindakan ini permanen dan tidak bisa dibatalkan.
 
 ```bash
 python -m pbr withdraw demo-01 --db pbr.db
+```
+
+Perintah ini bertanya dulu:
+
+```text
+device 'demo-01': delete all readings, harvests, sharing setting, and consent records? This cannot be undone. [y/N]
+```
+
+Ketik `y` lalu Enter untuk menghapus. Jawaban lain membatalkan tanpa menghapus apa pun
+dan menampilkan `device 'demo-01': cancelled; nothing was deleted`. Untuk skrip atau
+proses otomatis, tambahkan `--yes` supaya pertanyaan dilewati:
+
+```bash
 python -m pbr withdraw demo-01 --db pbr.db --yes
 ```
 
-`withdraw` meminta konfirmasi dulu: ketik `y` lalu tekan Enter. Jawaban lain membatalkan
-perintah tanpa menghapus apa pun. Untuk skrip atau proses otomatis, tambahkan `--yes`
-supaya pertanyaan itu dilewati. Setelah dikonfirmasi, semua pembacaan perangkat itu dan
-tanda publish-nya langsung dihapus dan tindakan ini tidak bisa dibatalkan. Catatan panen
-(harvest) milik perangkat itu juga dihapus. Salinan yang sudah diekspor, screenshot, atau
-file yang sudah dikirim ke orang lain tidak bisa ditarik kembali. Buat cadangan dulu kalau
-data masih mungkin dibutuhkan.
+Setelah dihapus, program melaporkan jumlah yang dihapus, misalnya:
 
-### Apa yang berubah saat published
+```text
+device 'demo-01': withdrew 676 readings, 0 harvests, and its sharing and consent records
+```
 
-Ekspor publik hanya memasukkan perangkat yang published:
+Angka itu bisa berbeda sesuai isi database. Salinan yang sudah diekspor, screenshot,
+atau file yang sudah dikirim ke orang lain tidak bisa ditarik kembali. Buat cadangan
+dulu kalau data masih mungkin dibutuhkan.
 
-- `GET /readings` tanpa filter perangkat,
-- `GET /export.csv`,
-- ekspor JSON dan CSV dari `pbr.storage.ReadingStore` dengan pengaturan bawaan.
+### Lisensi dan template koperasi
 
-Tampilan lokal tetap memperlihatkan semua perangkat, published atau tidak:
-`GET /readings?device_id=...`, `GET /devices`, dashboard, dan `python -m pbr report`.
+- Kode program: MIT.
+- Desain hardware: CERN-OHL-S-2.0.
+- Dokumentasi dan data bersama: CC-BY-4.0. Lihat [DATA-LICENSE.txt](DATA-LICENSE.txt).
 
-Publishing tidak mengunci data dan tidak mengunggah apa pun. API lokal tidak punya
-login, jadi siapa pun yang bisa menjangkau server bisa meminta perangkat dengan id
-tertentu. Jalankan server hanya di 127.0.0.1 atau jaringan lokal yang dipercaya.
+Data setiap reaktor milik orang yang menjalankannya. Pemilik memilih apakah data itu
+dibagikan. Menetapkan tingkat berbagi tidak dengan sendirinya memberikan lisensi.
 
-Lisensi data dipilih oleh pemilik data. Repositori ini menyarankan CC-BY-4.0, tetapi
-belum memutuskan. Publishing tidak dengan sendirinya memberikan lisensi.
+Untuk koperasi, ada [template kesepakatan koperasi](data-cooperative-agreement-template.md).
+Isinya contoh hal yang dibagikan anggota, manfaat yang kembali, dan cara keluar.
+Dokumen itu template, bukan nasihat hukum. Sesuaikan dengan aturan setempat.
 
 Penjelasan lengkap ada di [data-governance.md](data-governance.md).
 
@@ -354,7 +520,7 @@ dan [../hardware/assembly.md](../hardware/assembly.md).
 | Port 8000 sudah dipakai | Hentikan program lain, atau jalankan `python -m pbr serve --port 8001` lalu buka port 8001. |
 | `python: command not found` | Coba `python3` untuk membuat venv dan menjalankan perintah. |
 | Grafik kosong, tabel angka terisi | Chart.js dari CDN (server penyedia file grafik) tidak termuat. Periksa internet atau pemblokir iklan. Data tetap ada di tabel. |
-| Tidak ada data di `/export.csv` | Perangkat masih privat. Jalankan `python -m pbr publish demo-01 --db pbr.db`. |
+| Tidak ada data di `/export.csv` | Perangkat masih privat. Jalankan `python -m pbr share demo-01 --tier public --db pbr.db`. |
 | Angka CO2 tampil `n/a` | Perangkat punya kurang dari dua pembacaan OD. |
 
 Semua data yang muncul dari simulator memang simulasi. Itu bukan kesalahan, dan bukan
@@ -376,13 +542,18 @@ tanda alat sudah diuji.
 | SQLite | Format database sederhana berupa satu file. |
 | CSV | File teks berisi tabel yang bisa dibuka di spreadsheet. |
 | Placeholder | Nilai sementara yang harus diganti dengan hasil pengukuran. |
+| Tingkat berbagi (tier) | Label lokal perangkat: `private`, `cooperative`, atau `public`. Bukan unggahan dan bukan kontrol akses. |
+| Kode area (area code) | Label kasar tingkat kecamatan, teks bebas maksimal 64 karakter; bukan GPS. |
+| Agregat (aggregate) | Total kelompok per kode area dan periode; bukan baris per perangkat. |
+| Catatan persetujuan (consent record) | Catatan lokal setiap penetapan tingkat: tingkat baru, waktu UTC, dan nama `changed_by`. |
 
 ## 11. Kembali ke dokumentasi lain
 
 - [README proyek](../README.md) — gambaran umum dan cara cepat menjalankan.
 - [Dashboard dan laporan](dashboard.md) — penjelasan grafik dan gambar PNG.
 - [Format data](data-schema.md) — arti delapan kolom pada setiap catatan.
-- [Kepemilikan data](data-governance.md) — publish, unpublish, withdraw.
+- [Kepemilikan data](data-governance.md) — tiga tingkat berbagi, kode area, agregat, catatan persetujuan, withdraw.
+- [Template kesepakatan koperasi](data-cooperative-agreement-template.md) — contoh kesepakatan anggota; template, bukan nasihat hukum.
 - [Kalibrasi](calibration-protocol.md) — protokol blank, OD ke berat kering, pH, suhu.
 - [Keselamatan](safety.md) — listrik, air, bahan kimia, pangan, CO2.
 - [Metode CO2](co2-method.md) — asumsi dan batas perkiraan CO2.

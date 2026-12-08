@@ -36,6 +36,17 @@ who can reach it can ask for a device by id, whatever its tier. Run the API on
 `127.0.0.1` (the default) or on a trusted local network. Do not expose it to the
 public internet.
 
+### Cooperative in practice
+
+`cooperative` is a label, not an upload, not public, and not access control. It keeps
+the device's readings and harvests out of public exports, and it allows the device's
+harvests to be counted in area-period totals when the device has an area code.
+
+What a member gets back from a cooperative group is area-period group totals only, and
+only when at least the minimum number of distinct devices harvested in that area and
+period. They do not get other members' harvest records or device ids. The rule is in
+[Minimum group size](#minimum-group-size).
+
 ## What changes when a device is public
 
 These public export views include public-tier devices only:
@@ -78,10 +89,22 @@ clears it to not set. An area code change does not change the sharing tier, but 
 change how the device's harvests are grouped in later aggregate runs: aggregates use the
 device's current area code.
 
-A group is one area code in one week or month. Only cooperative and public devices with
-an area code are counted; private devices and devices without an area code are excluded.
-Groups with fewer than 5 distinct devices are suppressed entirely, so their totals are
-not returned. The minimum is adjustable but must be at least 2.
+### Minimum group size
+
+A group is one area code in one week or month. Only cooperative and public devices
+with a non-empty area code are counted; private devices and devices without an area
+code are excluded. A device counts once per group when it has at least one harvest in
+that area and period.
+
+Groups below the minimum are omitted entirely: their totals are not returned, and only
+a count of suppressed groups is reported (`suppressed_groups` in JSON, or a trailing
+`suppressed: ...` line in the text output). A group view never includes device ids or
+per-device rows.
+
+The default minimum is 5 distinct devices. Set a different minimum with
+`--min-devices K` on the command line or `min_devices=K` on the HTTP endpoint; the
+floor is 2. Periods are UTC. A week is an ISO 8601 week starting on Monday, keyed like
+`2026-W01`; a month is a calendar month, keyed like `2026-01`.
 
 Read the totals with the CLI or the local API:
 
@@ -91,12 +114,9 @@ curl -s 'http://127.0.0.1:8000/aggregates?area=ID-JB-01&period=month'
 ```
 
 On the command line, `--area` and `--period` are required. `--period` is `week` or
-`month`; weeks are ISO weeks and months are calendar months, both in UTC. Period keys
-look like `2026-W01` and `2026-01`. Add `--min-devices K` (or `min_devices=K` on the
-endpoint) to change the minimum; the default is 5. On the HTTP endpoint `area` is
-optional: leave it out to report all areas. The aggregate is a group view, not a public
-row export: it returns totals, never device ids or per-device rows. The exact output and
-JSON shape are in [harvests.md](harvests.md#area-aggregates).
+`month`. On the HTTP endpoint `area` is optional: leave it out to report all areas.
+The aggregate is a group view, not a public row export. The exact output and JSON
+shape are in [harvests.md](harvests.md#area-aggregates).
 
 ## Consent records
 
@@ -107,6 +127,16 @@ The default is `owner`.
 
 Changing only the area code does not append a consent record, because the tier did not
 change. Consent records stay in the local database and are deleted by `withdraw`.
+
+For example, this command records a consent row under a self-declared name:
+
+```bash
+python -m pbr share demo-01 --tier cooperative --changed-by Sofyan --db pbr.db
+```
+
+```text
+device 'demo-01': sharing tier cooperative; area_code not set; consent recorded by 'Sofyan'
+```
 
 Read the current tier and consent history from Python:
 
@@ -123,6 +153,9 @@ with ReadingStore("pbr.db") as store:
 `store.consents()` returns records oldest first. With no `device_id` it returns every
 device's records. `store.set_sharing_tier(device_id, tier, changed_by="owner")` and
 `store.set_area_code(device_id, area_code)` make changes from Python.
+
+One consent line from the example above looks like
+`2026-12-08 16:47:53.451299+00:00 cooperative Sofyan`. Timestamps vary; the time is UTC.
 
 ## Commands
 
@@ -253,11 +286,26 @@ with ReadingStore("pbr.db") as store:
     store.export_json("backup.json", public_only=False)
 ```
 
+## Cooperative agreement template
+
+[Cooperative agreement template](data-cooperative-agreement-template.md) is a
+plain-language starting point for a group that wants to write down what members share,
+what they get back, and how to leave and withdraw. It is a template, not legal advice.
+Have your own agreement reviewed locally if the terms matter legally.
+
 ## Licence and honesty
 
-The data licence is chosen by the owner. This repository suggests CC-BY-4.0 for data
-but has not decided it. Only set a device to public if you have the right to publish
-its data. Setting a device to public does not grant a licence by itself.
+The project's licences are decided:
+
+- **Code** (`pbr/`, `firmware/`, `tests/`): MIT Licence, see [LICENSE](../LICENSE).
+- **Hardware design** (`hardware/`): CERN Open Hardware Licence v2, Strongly
+  Reciprocal (CERN-OHL-S-2.0), see [hardware/LICENSE](../hardware/LICENSE).
+- **Documentation and shared data** (`docs/`, demo data): CC-BY-4.0, see
+  [DATA-LICENSE.txt](DATA-LICENSE.txt).
+
+Data from each reactor belongs to whoever runs it. The owner chooses whether to share
+it. Setting a sharing tier does not by itself grant a licence, so only set a device to
+public if you have the right to publish its data.
 
 Simulated readings and harvest records stay labelled `source="simulated"` in every
 export. Setting a device to public does not turn simulated data into measured data. No
