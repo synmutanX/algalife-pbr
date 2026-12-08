@@ -184,7 +184,7 @@ curl -s -X POST http://127.0.0.1:8765/harvests -H 'Content-Type: application/jso
 ```
 
 `GET /harvests?device_id=demo-01` is the per-device owner view, so it returns the harvest
-even while the device is private:
+whatever the device's sharing tier:
 
 ```bash
 curl -s 'http://127.0.0.1:8765/harvests?device_id=demo-01'
@@ -194,8 +194,8 @@ curl -s 'http://127.0.0.1:8765/harvests?device_id=demo-01'
 [{"timestamp":"2026-01-01T00:00:00Z","device_id":"demo-01","wet_mass_g":120.5,"dry_mass_g":24.1,"method":"settling","source":"simulated"}]
 ```
 
-The unfiltered public view includes published devices only. Before publishing `demo-01`,
-`GET /harvests` returns an empty array:
+The unfiltered public view includes public-tier devices only. Before setting `demo-01`
+to the public tier, `GET /harvests` returns an empty array:
 
 ```bash
 curl -s http://127.0.0.1:8765/harvests
@@ -213,6 +213,9 @@ python -m pbr publish demo-01 --db api.db
 device 'demo-01': published; its readings can appear in public exports
 ```
 
+`publish` sets the public tier; it is the alias for `share --tier public`. Private and
+cooperative devices are not in this view.
+
 ```bash
 curl -s http://127.0.0.1:8765/harvests
 ```
@@ -227,18 +230,18 @@ and are not stored.
 
 ## Privacy and withdrawal
 
-Harvest records are device data and follow the same publish rule as readings:
+Harvest records are device data and follow the same sharing rules as readings:
 
-- `GET /harvests` with no `device_id` is a public view and includes published devices
-  only.
+- `GET /harvests` with no `device_id` is a public view and includes public-tier devices
+  only. Private and cooperative devices do not appear.
 - `ReadingStore.export_harvests_json(...)` and
-  `ReadingStore.export_harvests_csv(...)` default to `published_only=True`.
-- `GET /harvests?device_id=X` is an owner view and returns that device's harvests whether
-  it is published or not.
+  `ReadingStore.export_harvests_csv(...)` default to `public_only=True`, the public view.
+- `GET /harvests?device_id=X` is an owner view and returns that device's harvests
+  whatever its sharing tier.
 - `python -m pbr harvest list` reads the local database and lists every device.
 - `python -m pbr withdraw DEVICE` deletes the device's harvest records together with its
-  readings and publish setting.
+  readings, sharing setting, and consent records.
 
 The local API has no authentication. Anyone who can reach it can ask for a device by id,
-published or not. Keep it on `127.0.0.1` or a trusted local network. The full rules are in
+whatever its tier. Keep it on `127.0.0.1` or a trusted local network. The full rules are in
 [`data-governance.md`](data-governance.md).

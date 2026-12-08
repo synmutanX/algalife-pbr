@@ -6,11 +6,15 @@ chronological. JSON export is a list of schema-valid objects; CSV export has one
 header row and the fields in ``FIELDS``/``HARVEST_FIELDS`` order. Both exports
 can be imported back.
 
-Devices are private until explicitly published. Exports default to the public
-view (published devices only); pass ``published_only=False`` for a full local
-backup. Storage does not make data trustworthy: a record with
-``source="simulated"`` is labelled simulated model output, not a measurement
-from a real reactor.
+Devices have a sharing tier: ``private`` (the default), ``cooperative``, or
+``public``. Public exports include only public-tier devices; pass
+``public_only=False`` for a full local backup. Every tier change appends a
+consent record with a self-declared author. A device may also carry a coarse
+district-level ``area_code``, never GPS coordinates. Databases from older
+versions that used a boolean ``published`` flag migrate automatically on open,
+mapping published to public and unpublished to private. Storage does not make
+data trustworthy: a record with ``source="simulated"`` is labelled simulated
+model output, not a measurement from a real reactor.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, TypeAlias
 
@@ -46,10 +50,21 @@ FIELDS: tuple[str, ...] = (
     "firmware_version",
 )
 
+SHARING_TIERS: tuple[str, ...] = ("private", "cooperative", "public")
+
 TimestampLike: TypeAlias = str | datetime
 TextTarget: TypeAlias = str | Path | IO[str]
 
-_SCHEMA = """
+_DEVICES_TABLE = """
+CREATE TABLE IF NOT EXISTS devices (
+    device_id TEXT PRIMARY KEY,
+    sharing_tier TEXT NOT NULL DEFAULT 'private'
+        CHECK (sharing_tier IN ('private', 'cooperative', 'public')),
+    area_code TEXT
+);
+"""
+
+_SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS readings (
     id INTEGER PRIMARY KEY,
     timestamp TEXT NOT NULL,
@@ -75,10 +90,17 @@ CREATE TABLE IF NOT EXISTS harvests (
 );
 CREATE INDEX IF NOT EXISTS harvests_device_time
     ON harvests (device_id, timestamp);
-CREATE TABLE IF NOT EXISTS devices (
-    device_id TEXT PRIMARY KEY,
-    published INTEGER NOT NULL DEFAULT 0 CHECK (published IN (0, 1))
+{_DEVICES_TABLE}
+CREATE TABLE IF NOT EXISTS consents (
+    id INTEGER PRIMARY KEY,
+    device_id TEXT NOT NULL,
+    sharing_tier TEXT NOT NULL
+        CHECK (sharing_tier IN ('private', 'cooperative', 'public')),
+    changed_at TEXT NOT NULL,
+    changed_by TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS consents_device_time
+    ON consents (device_id, changed_at);
 """
 
 _INSERT = """
@@ -104,7 +126,8 @@ SELECT r.device_id,
        MIN(r.timestamp) AS first_timestamp,
        MAX(r.timestamp) AS last_timestamp,
        GROUP_CONCAT(DISTINCT r.quantity) AS quantities,
-       COALESCE(d.published, 0) AS published
+       COALESCE(d.sharing_tier, 'private') AS sharing_tier,
+       d.area_code AS area_code
 FROM readings AS r
 LEFT JOIN devices AS d ON d.device_id = r.device_id
 GROUP BY r.device_id
@@ -184,6 +207,50 @@ def _device_key(device_id: str) -> str:
     return device_id
 
 
+def _area_code_value(area_code: str | None) -> str | None:
+    if area_code is None:
+        return None
+    if not isinstance(area_code, str):
+        raise TypeError(f"area_code must be a string or None, got {area_code!r}")
+    cleaned = area_code.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > 64:
+        raise ValueError(f"area_code must be at most 64 characters, got {len(cleaned)}")
+    has_control = any(
+        ord(character) < 32 or 127 <= ord(character) <= 159 for character in cleaned
+    )
+    if has_control:
+        raise ValueError("area_code must not contain control characters")
+    return cleaned
+
+
+def _migrate_devices(connection: sqlite3.Connection) -> None:
+    """Upgrade a legacy ``devices(device_id, published)`` table in place.
+
+    ``published=1`` becomes ``public`` and ``published=0`` becomes ``private``.
+    No consent rows are fabricated, because a database with the old flag kept
+    no consent history. A fresh schema has no ``published`` column, so this is
+    a no-op there and on every later open.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(devices)")}
+    if "published" not in columns:
+        return
+    with connection:
+        connection.execute("ALTER TABLE devices RENAME TO devices_legacy")
+        connection.execute(_DEVICES_TABLE)
+        connection.execute(
+            """
+            INSERT INTO devices (device_id, sharing_tier, area_code)
+            SELECT device_id,
+                   CASE WHEN published = 1 THEN 'public' ELSE 'private' END,
+                   NULL
+            FROM devices_legacy
+            """
+        )
+        connection.execute("DROP TABLE devices_legacy")
+
+
 @dataclass(frozen=True)
 class DeviceSummary:
     """Aggregate of one device's readings."""
@@ -193,7 +260,18 @@ class DeviceSummary:
     first_timestamp: datetime
     last_timestamp: datetime
     quantities: tuple[str, ...]
-    published: bool = False
+    sharing_tier: str = "private"
+    area_code: str | None = None
+
+
+@dataclass(frozen=True)
+class Consent:
+    """One recorded sharing-tier change for a device."""
+
+    device_id: str
+    sharing_tier: str
+    changed_at: datetime
+    changed_by: str
 
 
 @dataclass(frozen=True)
@@ -218,6 +296,7 @@ class ReadingStore:
         self._connection = sqlite3.connect(str(self.path))
         self._connection.row_factory = sqlite3.Row
         self._connection.executescript(_SCHEMA)
+        _migrate_devices(self._connection)
 
     def __enter__(self) -> ReadingStore:  # noqa: PYI034 - typing.Self needs Python 3.11
         return self
@@ -248,28 +327,89 @@ class ReadingStore:
         row = self._connection.execute("SELECT COUNT(*) FROM readings").fetchone()
         return int(row[0])
 
-    def set_published(self, device_id: str, published: bool = True) -> None:
-        """Publish or unpublish one device; unpublished is the default."""
+    def set_sharing_tier(
+        self, device_id: str, tier: str, *, changed_by: str = "owner"
+    ) -> None:
+        """Set a device's sharing tier and append a consent record.
+
+        ``tier`` must be one of ``SHARING_TIERS``. ``changed_by`` is a
+        self-declared name and is stored trimmed.
+        """
         key = _device_key(device_id)
+        if tier not in SHARING_TIERS:
+            raise ValueError(
+                f"sharing_tier must be one of {', '.join(SHARING_TIERS)}, got {tier!r}"
+            )
+        if not isinstance(changed_by, str) or not changed_by.strip():
+            raise ValueError("changed_by must be a non-empty string")
+        author = changed_by.strip()
+        changed_at = _storage_timestamp(datetime.now(timezone.utc))
         with self._connection:
             self._connection.execute(
                 """
-                INSERT INTO devices (device_id, published) VALUES (?, ?)
-                ON CONFLICT(device_id) DO UPDATE SET published = excluded.published
+                INSERT INTO devices (device_id, sharing_tier) VALUES (?, ?)
+                ON CONFLICT(device_id) DO UPDATE SET sharing_tier = excluded.sharing_tier
                 """,
-                (key, int(published)),
+                (key, tier),
+            )
+            self._connection.execute(
+                """
+                INSERT INTO consents (device_id, sharing_tier, changed_at, changed_by)
+                VALUES (?, ?, ?, ?)
+                """,
+                (key, tier, changed_at, author),
             )
 
-    def is_published(self, device_id: str) -> bool:
-        """Return whether the device is published (False if no row exists)."""
+    def get_sharing_tier(self, device_id: str) -> str:
+        """Return the device's sharing tier, or ``"private"`` if none is set."""
         key = _device_key(device_id)
         row = self._connection.execute(
-            "SELECT published FROM devices WHERE device_id = ?", (key,)
+            "SELECT sharing_tier FROM devices WHERE device_id = ?", (key,)
         ).fetchone()
-        return bool(row[0]) if row is not None else False
+        return str(row[0]) if row is not None else "private"
+
+    def set_area_code(self, device_id: str, area_code: str | None) -> None:
+        """Set a device's coarse area code; empty or whitespace clears it."""
+        key = _device_key(device_id)
+        value = _area_code_value(area_code)
+        with self._connection:
+            self._connection.execute(
+                """
+                INSERT INTO devices (device_id, area_code) VALUES (?, ?)
+                ON CONFLICT(device_id) DO UPDATE SET area_code = excluded.area_code
+                """,
+                (key, value),
+            )
+
+    def get_area_code(self, device_id: str) -> str | None:
+        """Return the device's area code, or ``None`` if none is set."""
+        key = _device_key(device_id)
+        row = self._connection.execute(
+            "SELECT area_code FROM devices WHERE device_id = ?", (key,)
+        ).fetchone()
+        return None if row is None or row[0] is None else str(row[0])
+
+    def consents(self, *, device_id: str | None = None) -> list[Consent]:
+        """Return consent records ordered oldest first, optionally per device."""
+        sql = "SELECT device_id, sharing_tier, changed_at, changed_by FROM consents"
+        params: list[object] = []
+        if device_id is not None:
+            sql += " WHERE device_id = ?"
+            params.append(_device_key(device_id))
+        sql += " ORDER BY changed_at, id"
+        rows = self._connection.execute(sql, params).fetchall()
+        return [
+            Consent(
+                device_id=str(row["device_id"]),
+                sharing_tier=str(row["sharing_tier"]),
+                changed_at=parse_timestamp(row["changed_at"]),
+                changed_by=str(row["changed_by"]),
+            )
+            for row in rows
+        ]
 
     def withdraw(self, device_id: str) -> Withdrawal:
-        """Delete one device's readings, harvests, and publish row.
+        """Delete one device's readings, harvests, sharing row, and consents.
 
         Returns the number of readings and harvests deleted.
         """
@@ -281,6 +421,7 @@ class ReadingStore:
             deleted_harvests = self._connection.execute(
                 "DELETE FROM harvests WHERE device_id = ?", (key,)
             ).rowcount
+            self._connection.execute("DELETE FROM consents WHERE device_id = ?", (key,))
             self._connection.execute("DELETE FROM devices WHERE device_id = ?", (key,))
         return Withdrawal(readings=deleted_readings, harvests=deleted_harvests)
 
@@ -292,20 +433,20 @@ class ReadingStore:
         start: TimestampLike | None = None,
         end: TimestampLike | None = None,
         limit: int | None = None,
-        published_only: bool = False,
+        public_only: bool = False,
     ) -> list[ReadingRecord]:
         """Return readings ordered by timestamp, optionally filtered.
 
         ``start`` and ``end`` are inclusive and may be datetimes or ISO 8601
         strings in any timezone. ``limit`` caps the number of rows returned.
-        With ``published_only``, only readings from published devices are
+        With ``public_only``, only readings from public-tier devices are
         returned.
         """
         clauses: list[str] = []
         params: list[object] = []
-        if published_only:
+        if public_only:
             clauses.append(
-                "device_id IN (SELECT device_id FROM devices WHERE published = 1)"
+                "device_id IN (SELECT device_id FROM devices WHERE sharing_tier = 'public')"
             )
         if device_id is not None:
             clauses.append("device_id = ?")
@@ -342,31 +483,38 @@ class ReadingStore:
                 first_timestamp=parse_timestamp(row["first_timestamp"]),
                 last_timestamp=parse_timestamp(row["last_timestamp"]),
                 quantities=tuple(sorted(str(row["quantities"]).split(","))),
-                published=bool(row["published"]),
+                sharing_tier=str(row["sharing_tier"]),
+                area_code=(
+                    None if row["area_code"] is None else str(row["area_code"])
+                ),
             )
             for row in rows
         ]
 
-    def export_json(self, destination: TextTarget, *, published_only: bool = True) -> int:
+    def export_json(
+        self, destination: TextTarget, *, public_only: bool = True
+    ) -> int:
         """Write readings as a JSON array; return the number written.
 
-        The default is the public export, which includes published devices
-        only. Pass ``published_only=False`` for a full local backup.
+        The default is the public export, which includes public-tier devices
+        only. Pass ``public_only=False`` for a full local backup.
         """
-        records = self.query(published_only=published_only)
+        records = self.query(public_only=public_only)
         payload = [record.model_dump(mode="json") for record in records]
         with _text_writer(destination) as handle:
             json.dump(payload, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
         return len(records)
 
-    def export_csv(self, destination: TextTarget, *, published_only: bool = True) -> int:
+    def export_csv(
+        self, destination: TextTarget, *, public_only: bool = True
+    ) -> int:
         """Write readings as CSV; return the number written.
 
-        The default is the public export, which includes published devices
-        only. Pass ``published_only=False`` for a full local backup.
+        The default is the public export, which includes public-tier devices
+        only. Pass ``public_only=False`` for a full local backup.
         """
-        records = self.query(published_only=published_only)
+        records = self.query(public_only=public_only)
         with _text_writer(destination) as handle:
             writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
             writer.writeheader()
@@ -435,20 +583,20 @@ class ReadingStore:
         start: TimestampLike | None = None,
         end: TimestampLike | None = None,
         limit: int | None = None,
-        published_only: bool = False,
+        public_only: bool = False,
     ) -> list[HarvestRecord]:
         """Return harvest events ordered by timestamp, optionally filtered.
 
         ``start`` and ``end`` are inclusive and may be datetimes or ISO 8601
         strings in any timezone. ``limit`` caps the number of rows returned.
-        With ``published_only``, only harvests from published devices are
+        With ``public_only``, only harvests from public-tier devices are
         returned.
         """
         clauses: list[str] = []
         params: list[object] = []
-        if published_only:
+        if public_only:
             clauses.append(
-                "device_id IN (SELECT device_id FROM devices WHERE published = 1)"
+                "device_id IN (SELECT device_id FROM devices WHERE sharing_tier = 'public')"
             )
         if device_id is not None:
             clauses.append("device_id = ?")
@@ -473,14 +621,14 @@ class ReadingStore:
         return [_harvest_record(row) for row in rows]
 
     def export_harvests_json(
-        self, destination: TextTarget, *, published_only: bool = True
+        self, destination: TextTarget, *, public_only: bool = True
     ) -> int:
         """Write harvest events as a JSON array; return the number written.
 
-        The default is the public export, which includes published devices
-        only. Pass ``published_only=False`` for a full local backup.
+        The default is the public export, which includes public-tier devices
+        only. Pass ``public_only=False`` for a full local backup.
         """
-        records = self.harvests(published_only=published_only)
+        records = self.harvests(public_only=public_only)
         payload = [record.model_dump(mode="json") for record in records]
         with _text_writer(destination) as handle:
             json.dump(payload, handle, indent=2, ensure_ascii=False)
@@ -488,14 +636,14 @@ class ReadingStore:
         return len(records)
 
     def export_harvests_csv(
-        self, destination: TextTarget, *, published_only: bool = True
+        self, destination: TextTarget, *, public_only: bool = True
     ) -> int:
         """Write harvest events as CSV; return the number written.
 
-        The default is the public export, which includes published devices
-        only. Pass ``published_only=False`` for a full local backup.
+        The default is the public export, which includes public-tier devices
+        only. Pass ``public_only=False`` for a full local backup.
         """
-        records = self.harvests(published_only=published_only)
+        records = self.harvests(public_only=public_only)
         with _text_writer(destination) as handle:
             writer = csv.DictWriter(
                 handle, fieldnames=HARVEST_FIELDS, lineterminator="\n"
@@ -546,4 +694,12 @@ class ReadingStore:
         return self.add_harvests(records)
 
 
-__all__ = ["FIELDS", "HARVEST_FIELDS", "DeviceSummary", "ReadingStore", "Withdrawal"]
+__all__ = [
+    "FIELDS",
+    "HARVEST_FIELDS",
+    "SHARING_TIERS",
+    "Consent",
+    "DeviceSummary",
+    "ReadingStore",
+    "Withdrawal",
+]

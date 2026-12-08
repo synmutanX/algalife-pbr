@@ -167,7 +167,7 @@ Each task lists "Done when" — all of it must be true before you tick it.
 
 - [x] **Task 23 — Harvest events.** Add a harvest record (timestamp, device_id, wet_mass_g, dry_mass_g optional, method, source simulated|measured) to the schema, JSON Schema, SQLite storage, CLI (`pbr harvest add/list`) and API (`POST/GET /harvests`). Simulator can emit harvests when biomass reaches a configurable threshold. Done when: round-trip and API tests pass.
 
-- [ ] **Task 24 — Sharing tiers and coarse area.** Replace the publish flag with a per-device sharing tier: private (default), cooperative, public; keep `publish`/`unpublish` working as aliases. Add an optional coarse `area_code` per device (free text such as a district code; never GPS) and a consent record (tier, timestamp, who changed it). Migrate existing databases. Done when: tests cover each tier, migration and the aliases.
+- [x] **Task 24 — Sharing tiers and coarse area.** Replace the publish flag with a per-device sharing tier: private (default), cooperative, public; keep `publish`/`unpublish` working as aliases. Add an optional coarse `area_code` per device (free text such as a district code; never GPS) and a consent record (tier, timestamp, who changed it). Migrate existing databases. Done when: tests cover each tier, migration and the aliases.
 
 - [ ] **Task 25 — Area aggregates with a minimum group size.** `pbr aggregate --area X --period week|month` and `GET /aggregates` return total harvest per area and period from cooperative and public devices only, and refuse to return an area-period with fewer than K devices (default 5, configurable). Never return per-device rows from this path. Done when: tests prove small groups are suppressed and private devices are never counted.
 

@@ -26,7 +26,7 @@ from .schema import (
     parse_timestamp,
 )
 from .sensors import simulated_sensors
-from .storage import ReadingStore
+from .storage import SHARING_TIERS, ReadingStore
 
 DEFAULT_POST_URL = "http://127.0.0.1:8000"
 
@@ -151,6 +151,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="SQLite database to update (default: %(default)s)",
     )
+    publish_parser.add_argument(
+        "--changed-by",
+        default="owner",
+        metavar="NAME",
+        help="self-declared author recorded in the consent row (default: %(default)s)",
+    )
     publish_parser.set_defaults(handler=_publish)
 
     unpublish_parser = subparsers.add_parser(
@@ -165,14 +171,59 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="SQLite database to update (default: %(default)s)",
     )
+    unpublish_parser.add_argument(
+        "--changed-by",
+        default="owner",
+        metavar="NAME",
+        help="self-declared author recorded in the consent row (default: %(default)s)",
+    )
     unpublish_parser.set_defaults(handler=_unpublish)
+
+    share_parser = subparsers.add_parser(
+        "share",
+        help="set a device's sharing tier and coarse area code",
+        description=(
+            "Set a device's sharing tier and/or coarse area code. Each tier "
+            "change appends a consent record; the area code is a coarse "
+            "district-level label, never GPS coordinates."
+        ),
+    )
+    share_parser.add_argument("device", metavar="DEVICE", help="device id to update")
+    share_parser.add_argument(
+        "--tier",
+        choices=SHARING_TIERS,
+        default=None,
+        help="sharing tier to set (default: leave unchanged)",
+    )
+    share_parser.add_argument(
+        "--area-code",
+        default=None,
+        metavar="TEXT",
+        help=(
+            "coarse area code such as a district code, never GPS coordinates; "
+            "pass an empty string to clear (default: leave unchanged)"
+        ),
+    )
+    share_parser.add_argument(
+        "--changed-by",
+        default="owner",
+        metavar="NAME",
+        help="self-declared author recorded in the consent row (default: %(default)s)",
+    )
+    share_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="SQLite database to update (default: %(default)s)",
+    )
+    share_parser.set_defaults(handler=_share)
 
     withdraw_parser = subparsers.add_parser(
         "withdraw",
-        help="delete a device's readings, harvests, and publish setting",
+        help="delete a device's readings, harvests, sharing, and consents",
         description=(
-            "Delete every stored reading and harvest event for a device and its "
-            "publish setting. Other devices are untouched."
+            "Delete every stored reading and harvest event for a device, its "
+            "sharing setting, and its consent records. Other devices are untouched."
         ),
     )
     withdraw_parser.add_argument("device", metavar="DEVICE", help="device id to withdraw")
@@ -475,8 +526,8 @@ def _simulate(args: argparse.Namespace) -> int:
                 if args.harvest_threshold_g_per_l is not None:
                     store.add_harvests(harvests)
                 if args.publish:
-                    store.set_published(args.device)
-        except (OSError, sqlite3.Error) as exc:
+                    store.set_sharing_tier(args.device, "public")
+        except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"error: could not write {args.db}: {exc}", file=sys.stderr)
             return 1
         published_suffix = "; device published" if args.publish else ""
@@ -583,17 +634,51 @@ def _missing_database(path: str) -> bool:
     return True
 
 
-def _apply_publication(args: argparse.Namespace, published: bool) -> int:
-    """Set one device's publish flag and report the result."""
+def _share(args: argparse.Namespace) -> int:
+    """Set a device's sharing tier and/or coarse area code."""
+    if args.tier is None and args.area_code is None:
+        print("error: supply --tier, --area-code, or both", file=sys.stderr)
+        return 2
     if _missing_database(args.db):
         return 1
     try:
         with ReadingStore(args.db) as store:
-            store.set_published(args.device, published)
+            if args.tier is not None:
+                store.set_sharing_tier(
+                    args.device, args.tier, changed_by=args.changed_by
+                )
+            if args.area_code is not None:
+                store.set_area_code(args.device, args.area_code)
+            area_code = store.get_area_code(args.device)
+            sharing_tier = store.get_sharing_tier(args.device)
     except (OSError, sqlite3.Error, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    if published:
+    area = "area_code not set" if area_code is None else f"area_code {area_code}"
+    if args.tier is not None:
+        print(
+            f"device {args.device!r}: sharing tier {args.tier}; {area}; "
+            f"consent recorded by {args.changed_by!r}"
+        )
+    else:
+        print(
+            f"device {args.device!r}: {area}; sharing tier unchanged at "
+            f"{sharing_tier!r}"
+        )
+    return 0
+
+
+def _apply_publication(args: argparse.Namespace, tier: str) -> int:
+    """Set one device's sharing tier and report the publish/unpublish result."""
+    if _missing_database(args.db):
+        return 1
+    try:
+        with ReadingStore(args.db) as store:
+            store.set_sharing_tier(args.device, tier, changed_by=args.changed_by)
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if tier == "public":
         print(f"device {args.device!r}: published; its readings can appear in public exports")
     else:
         print(f"device {args.device!r}: unpublished; excluded from public exports")
@@ -601,24 +686,24 @@ def _apply_publication(args: argparse.Namespace, published: bool) -> int:
 
 
 def _publish(args: argparse.Namespace) -> int:
-    """Mark a device as published."""
-    return _apply_publication(args, True)
+    """Mark a device as public (alias for the public sharing tier)."""
+    return _apply_publication(args, "public")
 
 
 def _unpublish(args: argparse.Namespace) -> int:
-    """Exclude a device from public exports."""
-    return _apply_publication(args, False)
+    """Set a device back to private (alias for the private sharing tier)."""
+    return _apply_publication(args, "private")
 
 
 def _withdraw(args: argparse.Namespace) -> int:
-    """Delete a device's readings, harvests, and publish setting."""
+    """Delete a device's readings, harvests, sharing setting, and consents."""
     if _missing_database(args.db):
         return 1
     if not args.yes:
         try:
             answer = input(
-                f"device {args.device!r}: delete all readings, harvests, and the "
-                "publish setting? This cannot be undone. [y/N] "
+                f"device {args.device!r}: delete all readings, harvests, sharing "
+                "setting, and consent records? This cannot be undone. [y/N] "
             )
         except EOFError:
             print(
@@ -639,7 +724,7 @@ def _withdraw(args: argparse.Namespace) -> int:
     print(
         f"device {args.device!r}: withdrew "
         f"{_counted(deleted.readings, 'reading')}, "
-        f"{_counted(deleted.harvests, 'harvest')}, and its publish setting"
+        f"{_counted(deleted.harvests, 'harvest')}, and its sharing and consent records"
     )
     return 0
 

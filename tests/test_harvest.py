@@ -199,7 +199,7 @@ def test_harvests_round_trip_through_storage(tmp_path: Path) -> None:
 
     with ReadingStore(tmp_path / "source.db") as source:
         assert source.add_harvests(harvests) == len(harvests)
-        source.set_published("demo-01")
+        source.set_sharing_tier("demo-01", "public")
         assert source.harvests() == harvests
         assert source.export_harvests_json(json_path) == len(harvests)
         assert source.export_harvests_csv(csv_path) == len(harvests)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -449,8 +450,12 @@ def test_simulate_publish_marks_device_published(
     assert captured.out.rstrip().endswith("; device published")
     assert captured.err == ""
     with ReadingStore(db_path) as store:
-        assert store.is_published("demo-01") is True
-        assert len(store.query(published_only=True)) == 100
+        assert store.get_sharing_tier("demo-01") == "public"
+        assert len(store.query(public_only=True)) == 100
+        consents = store.consents(device_id="demo-01")
+        assert len(consents) == 1
+        assert consents[0].sharing_tier == "public"
+        assert consents[0].changed_by == "owner"
 
 
 def test_simulate_publish_requires_db(
@@ -466,6 +471,34 @@ def test_simulate_publish_requires_db(
         "error: --publish requires --db; publishing is a local database setting\n"
     )
     assert not (tmp_path / "pbr.db").exists()
+
+
+def test_simulated_device_is_private_by_default(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "private.db"
+
+    assert (
+        _run(
+            [
+                "simulate",
+                "--days",
+                "1",
+                "--start",
+                FIXED_START,
+                "--db",
+                str(db_path),
+            ]
+        )
+        == 0
+    )
+
+    captured = capsys.readouterr()
+    assert "device published" not in captured.out
+    with ReadingStore(db_path) as store:
+        assert store.get_sharing_tier("sim-01") == "private"
+        assert store.query(public_only=True) == []
+        assert store.consents() == []
 
 
 def test_simulate_with_harvest_threshold_stores_readings_and_harvests(
@@ -596,7 +629,7 @@ def test_simulate_with_harvest_threshold_and_publish_keeps_published_last(
     assert "; recorded 1 harvest event; stored 196 in" in output
     assert output.rstrip().endswith("; device published")
     with ReadingStore(db_path) as store:
-        assert store.is_published("demo-01") is True
+        assert store.get_sharing_tier("demo-01") == "public"
         assert store.count_harvests() == 1
 
 
@@ -656,25 +689,34 @@ def test_publish_unpublish_withdraw_round_trip(
     )
     assert captured.err == ""
     with ReadingStore(db_path) as store:
-        assert store.is_published("demo-01") is True
+        assert store.get_sharing_tier("demo-01") == "public"
+        consents = store.consents(device_id="demo-01")
+        assert [consent.sharing_tier for consent in consents] == ["public"]
+        assert consents[0].changed_by == "owner"
 
     assert _run(["unpublish", "demo-01", "--db", str(db_path)]) == 0
     captured = capsys.readouterr()
     assert captured.out == "device 'demo-01': unpublished; excluded from public exports\n"
     assert captured.err == ""
     with ReadingStore(db_path) as store:
-        assert store.is_published("demo-01") is False
+        assert store.get_sharing_tier("demo-01") == "private"
+        consents = store.consents(device_id="demo-01")
+        assert [consent.sharing_tier for consent in consents] == ["public", "private"]
 
     assert _run(["withdraw", "demo-01", "--db", str(db_path), "--yes"]) == 0
     captured = capsys.readouterr()
     assert captured.out == (
         "device 'demo-01': withdrew 100 readings, 0 harvests, "
-        "and its publish setting\n"
+        "and its sharing and consent records\n"
     )
     assert captured.err == ""
     with ReadingStore(db_path) as store:
         assert store.count() == 0
-        assert store.is_published("demo-01") is False
+        assert store.consents() == []
+    with sqlite3.connect(db_path) as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM devices WHERE device_id = ?", ("demo-01",)
+        ).fetchone()[0] == 0
 
 
 def test_withdraw_deletes_device_harvests_with_readings(
@@ -712,7 +754,7 @@ def test_withdraw_deletes_device_harvests_with_readings(
     captured = capsys.readouterr()
     assert captured.out == (
         "device 'demo-01': withdrew 100 readings, 1 harvest, "
-        "and its publish setting\n"
+        "and its sharing and consent records\n"
     )
     assert captured.err == ""
     with ReadingStore(db_path) as store:
@@ -747,9 +789,207 @@ def test_withdraw_unknown_device_deletes_nothing(
     captured = capsys.readouterr()
     assert captured.out == (
         "device 'unknown': withdrew 0 readings, 0 harvests, "
-        "and its publish setting\n"
+        "and its sharing and consent records\n"
     )
     assert captured.err == ""
+
+
+@pytest.mark.parametrize("tier", ["private", "cooperative", "public"])
+def test_share_sets_each_tier_and_records_one_consent(
+    tier: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "tiers.db"
+    with ReadingStore(db_path):
+        pass
+
+    assert _run(["share", "demo-01", "--tier", tier, "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        f"device 'demo-01': sharing tier {tier}; area_code not set; "
+        "consent recorded by 'owner'\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.get_sharing_tier("demo-01") == tier
+        consents = store.consents(device_id="demo-01")
+        assert len(consents) == 1
+        assert consents[0].sharing_tier == tier
+        assert consents[0].changed_by == "owner"
+
+
+def test_share_records_changed_by_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "tiers.db"
+    with ReadingStore(db_path):
+        pass
+
+    assert (
+        _run(
+            [
+                "share",
+                "demo-01",
+                "--tier",
+                "cooperative",
+                "--changed-by",
+                "tester",
+                "--db",
+                str(db_path),
+            ]
+        )
+        == 0
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': sharing tier cooperative; area_code not set; "
+        "consent recorded by 'tester'\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        consents = store.consents(device_id="demo-01")
+        assert len(consents) == 1
+        assert consents[0].changed_by == "tester"
+
+
+def test_share_sets_tier_and_area_code(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "tier-area.db"
+    with ReadingStore(db_path):
+        pass
+
+    assert (
+        _run(
+            [
+                "share",
+                "demo-01",
+                "--tier",
+                "cooperative",
+                "--area-code",
+                "ID-JB-01",
+                "--db",
+                str(db_path),
+            ]
+        )
+        == 0
+    )
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': sharing tier cooperative; area_code ID-JB-01; "
+        "consent recorded by 'owner'\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.get_sharing_tier("demo-01") == "cooperative"
+        assert store.get_area_code("demo-01") == "ID-JB-01"
+        assert len(store.consents(device_id="demo-01")) == 1
+
+
+def test_share_area_only_keeps_tier_and_adds_no_consent(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "area.db"
+    with ReadingStore(db_path) as store:
+        store.set_sharing_tier("demo-01", "cooperative")
+    capsys.readouterr()
+
+    assert _run(["share", "demo-01", "--area-code", "ID-JB-01", "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': area_code ID-JB-01; sharing tier unchanged at "
+        "'cooperative'\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.get_sharing_tier("demo-01") == "cooperative"
+        assert store.get_area_code("demo-01") == "ID-JB-01"
+        assert len(store.consents(device_id="demo-01")) == 1
+
+
+def test_share_empty_area_code_clears_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "clear-area.db"
+    with ReadingStore(db_path) as store:
+        store.set_sharing_tier("demo-01", "cooperative")
+        store.set_area_code("demo-01", "ID-JB-01")
+    capsys.readouterr()
+
+    assert _run(["share", "demo-01", "--area-code", "", "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': area_code not set; sharing tier unchanged at "
+        "'cooperative'\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.get_area_code("demo-01") is None
+        assert store.get_sharing_tier("demo-01") == "cooperative"
+        assert len(store.consents(device_id="demo-01")) == 1
+
+
+def test_share_rejects_area_code_longer_than_64_characters(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "long-area.db"
+    with ReadingStore(db_path) as store:
+        store.set_sharing_tier("demo-01", "cooperative")
+        store.set_area_code("demo-01", "ID-JB-01")
+    capsys.readouterr()
+
+    assert _run(["share", "demo-01", "--area-code", "x" * 65, "--db", str(db_path)]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("error:")
+    with ReadingStore(db_path) as store:
+        assert store.get_sharing_tier("demo-01") == "cooperative"
+        assert store.get_area_code("demo-01") == "ID-JB-01"
+
+
+def test_share_requires_tier_or_area_code(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "unused.db"
+
+    assert _run(["share", "demo-01", "--db", str(db_path)]) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "error: supply --tier, --area-code, or both\n"
+    assert not db_path.exists()
+
+
+def test_share_rejects_a_missing_database(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "missing.db"
+
+    assert _run(["share", "demo-01", "--tier", "public", "--db", str(db_path)]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"error: database {db_path} does not exist\n"
+    assert not db_path.exists()
+
+
+def test_share_rejects_an_unknown_tier(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "unused.db"
+
+    with pytest.raises(SystemExit) as excinfo:
+        _run(["share", "demo-01", "--tier", "friends", "--db", str(db_path)])
+
+    assert excinfo.value.code == 2
+    captured = capsys.readouterr()
+    assert "invalid choice" in captured.err
+    assert not db_path.exists()
 
 
 def test_harvest_add_then_list_round_trip(
@@ -1078,14 +1318,14 @@ def test_withdraw_prompts_and_proceeds_on_yes(
     captured = capsys.readouterr()
     assert captured.out == (
         "device 'demo-01': withdrew 100 readings, 0 harvests, "
-        "and its publish setting\n"
+        "and its sharing and consent records\n"
     )
     assert captured.err == ""
     assert len(prompts) == 1
     assert prompts == [
         (
-            "device 'demo-01': delete all readings, harvests, and the publish "
-            "setting? This cannot be undone. [y/N] "
+            "device 'demo-01': delete all readings, harvests, sharing "
+            "setting, and consent records? This cannot be undone. [y/N] "
         )
     ]
     with ReadingStore(db_path) as store:

@@ -75,8 +75,8 @@ The JSON form is an array of reading objects. An empty export is `[]`.
 ]
 ```
 
-`ReadingStore.export_json(path)` writes this array for published devices only,
-which is the public export. Pass `published_only=False` to include every device
+`ReadingStore.export_json(path)` writes this array for public-tier devices only,
+which is the public export. Pass `public_only=False` to include every device
 and make a full local backup. `ReadingStore.import_json(path)` reads it back and
 validates every record.
 
@@ -98,10 +98,10 @@ A null `calibration_id` is an empty field. The file is UTF-8. Extra columns are
 ignored on import, but every column above must be present. `ReadingStore.import_csv`
 validates each row and reports the line number when a row is invalid.
 
-`ReadingStore.export_csv(path)` also defaults to published devices only, like the
-JSON export. Pass `published_only=False` for a full local backup.
+`ReadingStore.export_csv(path)` also defaults to public-tier devices only, like the
+JSON export. Pass `public_only=False` for a full local backup.
 
-`ReadingStore` keeps three tables:
+`ReadingStore` keeps four tables:
 
 ```sql
 CREATE TABLE readings (
@@ -126,7 +126,17 @@ CREATE TABLE harvests (
 );
 CREATE TABLE devices (
     device_id TEXT PRIMARY KEY,
-    published INTEGER NOT NULL DEFAULT 0 CHECK (published IN (0, 1))
+    sharing_tier TEXT NOT NULL DEFAULT 'private'
+        CHECK (sharing_tier IN ('private', 'cooperative', 'public')),
+    area_code TEXT
+);
+CREATE TABLE consents (
+    id INTEGER PRIMARY KEY,
+    device_id TEXT NOT NULL,
+    sharing_tier TEXT NOT NULL
+        CHECK (sharing_tier IN ('private', 'cooperative', 'public')),
+    changed_at TEXT NOT NULL,
+    changed_by TEXT NOT NULL
 );
 ```
 
@@ -135,15 +145,32 @@ stored in a fixed-width canonical UTC form (six fractional digits, always
 present), so text comparison is chronological. JSON and CSV exports use the
 shorter form, dropping `.000000` when the fraction is zero.
 
-`devices` stores the local publish flag. A device with no row is not published,
-and `published` is 0 or 1. `ReadingStore.set_published()` and `is_published()`
-manage that flag; `withdraw()` deletes a device's readings, harvests, and
-publish row and returns the deleted counts.
+`devices` stores each device's sharing tier and optional coarse area code.
+`sharing_tier` is one of `private`, `cooperative`, or `public`; a device with no
+row is private. `area_code` is free text such as a district code, never GPS
+coordinates. `consents` stores one row for every tier change: the new tier, the
+UTC time, and a self-declared `changed_by` name. Consent timestamps use the same
+fixed-width canonical UTC form as readings.
+
+`ReadingStore.set_sharing_tier()` validates the tier and a non-empty name,
+preserves the area code, and appends one consent row in the same transaction.
+`get_sharing_tier()` returns `private` when no row exists. `set_area_code()`
+trims the text and turns empty text into `None`; text longer than 64 characters
+or containing control characters raises `ValueError`. It preserves the tier.
+`get_area_code()` returns `None` when the device has no area code. `consents()`
+returns records oldest first and can filter by `device_id`. `withdraw()` deletes
+a device's readings, harvests, device row, and consent records, and returns the
+deleted reading and harvest counts.
+
+Opening an older database migrates a `devices(device_id, published)` table
+automatically: `published = 1` becomes public, `published = 0` becomes private,
+and the old column is dropped. The migration creates no consent rows, because
+the old flag kept no consent history.
 
 `ReadingStore.query()` can filter by `device_id`, `quantity`, and an inclusive time
 range, and can cap the result with `limit`. Rows are returned oldest first. It
-does not filter on publication by default; pass `published_only=True` to return
-only published devices.
+does not filter on sharing tier by default; pass `public_only=True` to return
+only public-tier devices.
 
 ## Example
 
@@ -165,14 +192,14 @@ reading = ReadingRecord(
 with ReadingStore("pbr.db") as store:
     store.insert(reading)
     same = store.query(device_id="demo-01", quantity="optical_density")
-    # published_only=False exports every device: a full local backup.
-    store.export_json("readings.json", published_only=False)
-    store.export_csv("readings.csv", published_only=False)
+    # public_only=False exports every device: a full local backup.
+    store.export_json("readings.json", public_only=False)
+    store.export_csv("readings.csv", public_only=False)
 ```
 
 ## Round trip
 
-Inserting, exporting with `published_only=False`, and importing back gives equal
+Inserting, exporting with `public_only=False`, and importing back gives equal
 records. The tests check this for both JSON and CSV, including a null calibration
 and a non-ASCII unit. The exports are plain files, so another program does not
 need this repository to read them, but it must follow the same field rules to be
@@ -229,7 +256,7 @@ A null `dry_mass_g` is an empty field in CSV and `null` in JSON. `ReadingStore`
 reads and writes harvest events with `add_harvest()`, `add_harvests()`,
 `harvests()`, `count_harvests()`, `export_harvests_json()`,
 `export_harvests_csv()`, `import_harvests_json()`, and `import_harvests_csv()`.
-The exports default to published devices only, like the reading exports.
+The exports default to public-tier devices only, like the reading exports.
 
-`withdraw()` deletes a device's harvest records together with its readings and
-publish flag, and returns both deleted counts.
+`withdraw()` deletes a device's harvest records together with its readings,
+sharing setting, and consent records, and returns both deleted counts.

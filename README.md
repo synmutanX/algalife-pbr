@@ -23,6 +23,9 @@ Each simulated record says so through `source="simulated"`, and the dashboard sh
 unit, until a dilution series is done on a real device. Treat every simulated reading and
 model result here as illustrative, not as a fact about a real culture.
 
+Device sharing is private by default. Each device has a sharing tier: private,
+cooperative, or public, and only devices in the public tier appear in public exports.
+
 ## Quickstart
 
 From the repository root (Python 3.10 or newer):
@@ -39,9 +42,10 @@ done. On Windows, activate the environment with `.venv\Scripts\activate` instead
 
 The first command creates a virtual environment and installs the package plus development
 tools. The second writes seven days of simulated readings for `demo-01` to `pbr.db` and
-marks the device published, so the public export endpoints include its readings. See
-[docs/data-governance.md](docs/data-governance.md) for what publishing means and how to
-withdraw it. The third starts the local API and dashboard on port 8000. It binds to
+sets the device's sharing tier to public through the `--publish` alias, so the public
+export endpoints include its readings. See [docs/data-governance.md](docs/data-governance.md)
+for the three sharing tiers and how to withdraw data. The third starts the local API and
+dashboard on port 8000. It binds to
 127.0.0.1 only and has no authentication.
 
 With the server still running in another terminal, try:
@@ -70,14 +74,19 @@ curl http://127.0.0.1:8000/export.csv
 - **API and dashboard.** The local FastAPI server exposes `GET /health`, `POST /readings`,
   `GET /readings`, `GET /devices`, `GET /export.csv`, `GET /forecast`, and
   `GET /api/device/{device_id}/series`. `GET /readings` without `device_id` returns only
-  published devices; `GET /readings?device_id=X` returns that device, published or not.
-  The dashboard is served at `/`.
-- **CSV export.** `GET /export.csv` returns readings from published devices only as CSV,
+  public-tier devices; `GET /readings?device_id=X` returns that device, whatever its
+  tier. The dashboard is served at `/`.
+- **CSV export.** `GET /export.csv` returns readings from public-tier devices only as CSV,
   so they can be opened in a spreadsheet or checked with other tools. See
   [docs/data-governance.md](docs/data-governance.md).
-- **Your data, your choice.** Devices are private by default. Publishing is opt-in and
-  only changes what public exports include. `withdraw` asks for confirmation, then
-  deletes a device's readings and its publish flag; add `--yes` in scripts. See
+- **Your data, your choice.** Devices are private by default and have a sharing tier:
+  private, cooperative, or public. Only devices in the public tier appear in public
+  exports; cooperative is kept for future area aggregate views. `python -m pbr share`
+  sets the tier and an optional coarse area code such as a district code, never GPS
+  coordinates. Every tier change appends a local consent record, and `publish` and
+  `unpublish` are aliases for the public and private tiers. `withdraw` asks for
+  confirmation, then deletes a device's readings, harvests, sharing setting, and
+  consent records; add `--yes` in scripts. See
   [docs/data-governance.md](docs/data-governance.md).
 - **CO2 estimate.** The central value is 1.83 g CO2 fixed per gram of dry biomass
   (Chisti, Y. (2007) Biodiesel from microalgae, Biotechnology Advances 25:294-306). The

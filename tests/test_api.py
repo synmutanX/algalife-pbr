@@ -105,10 +105,10 @@ def client(db_path: Path) -> Iterator[TestClient]:
         yield test_client
 
 
-def publish(db_path: Path, *device_ids: str) -> None:
+def share(db_path: Path, *device_ids: str, tier: str = "public") -> None:
     with ReadingStore(db_path) as store:
         for device_id in device_ids:
-            store.set_published(device_id)
+            store.set_sharing_tier(device_id, tier)
 
 
 def test_health(client: TestClient) -> None:
@@ -147,7 +147,7 @@ def test_post_array(client: TestClient, db_path: Path) -> None:
     assert response.status_code == 201
     assert response.json() == {"inserted": 2}
     assert client.get("/readings").json() == []
-    publish(db_path, "demo-01", "demo-02")
+    share(db_path, "demo-01", "demo-02")
     assert len(client.get("/readings").json()) == 2
 
 
@@ -190,7 +190,7 @@ def test_batch_with_one_bad_record_inserts_nothing(client: TestClient) -> None:
 
 def test_get_filters(client: TestClient, db_path: Path) -> None:
     seed(client)
-    publish(db_path, "demo-01", "demo-02")
+    share(db_path, "demo-01", "demo-02")
 
     def timestamps(response) -> list[str]:
         assert response.status_code == 200
@@ -261,7 +261,8 @@ def test_devices_summary(client: TestClient, db_path: Path) -> None:
             "first_timestamp": "2026-01-01T01:00:00Z",
             "last_timestamp": "2026-01-01T01:00:00Z",
             "quantities": ["temperature"],
-            "published": False,
+            "sharing_tier": "private",
+            "area_code": None,
         },
         {
             "device_id": "reactor-b",
@@ -269,17 +270,21 @@ def test_devices_summary(client: TestClient, db_path: Path) -> None:
             "first_timestamp": "2026-01-01T00:00:00Z",
             "last_timestamp": "2026-01-01T02:00:00Z",
             "quantities": ["optical_density", "ph"],
-            "published": False,
+            "sharing_tier": "private",
+            "area_code": None,
         },
     ]
 
-    publish(db_path, "reactor-b")
-    assert [item["published"] for item in client.get("/devices").json()] == [False, True]
+    share(db_path, "reactor-b")
+    assert [item["sharing_tier"] for item in client.get("/devices").json()] == [
+        "private",
+        "public",
+    ]
 
 
 def test_export_csv(client: TestClient, db_path: Path) -> None:
     payloads = seed(client)
-    publish(db_path, "demo-01", "demo-02")
+    share(db_path, "demo-01", "demo-02")
     response = client.get("/export.csv")
     assert response.status_code == 200
     assert response.headers["content-type"].split(";")[0] == "text/csv"
@@ -310,30 +315,101 @@ def test_empty_store(client: TestClient) -> None:
     assert response.text.splitlines() == [",".join(FIELDS)]
 
 
-def test_readings_are_private_until_published(client: TestClient, db_path: Path) -> None:
+def test_readings_are_private_until_public_tier(client: TestClient, db_path: Path) -> None:
     seed(client)
 
     assert client.get("/readings").json() == []
     assert len(client.get("/readings", params={"device_id": "demo-01"}).json()) == 4
     assert len(client.get("/readings", params={"device_id": "demo-02"}).json()) == 1
 
-    publish(db_path, "demo-01")
+    share(db_path, "demo-01")
 
     listed = client.get("/readings").json()
     assert [item["device_id"] for item in listed] == ["demo-01"] * 4
     assert len(client.get("/readings", params={"device_id": "demo-02"}).json()) == 1
 
 
-def test_export_csv_includes_only_published_devices(
+def test_export_csv_includes_only_public_tier_devices(
     client: TestClient, db_path: Path
 ) -> None:
     seed(client)
     assert list(csv.DictReader(io.StringIO(client.get("/export.csv").text))) == []
 
-    publish(db_path, "demo-02")
+    share(db_path, "demo-02")
 
     rows = list(csv.DictReader(io.StringIO(client.get("/export.csv").text)))
     assert [row["device_id"] for row in rows] == ["demo-02"]
+
+
+def test_private_tier_is_absent_from_public_views(client: TestClient) -> None:
+    seed(client)
+    harvest = make_harvest()
+    assert client.post("/harvests", json=harvest).status_code == 201
+
+    assert client.get("/readings").json() == []
+    assert client.get("/harvests").json() == []
+    assert list(csv.DictReader(io.StringIO(client.get("/export.csv").text))) == []
+
+    assert len(client.get("/readings", params={"device_id": "demo-01"}).json()) == 4
+    assert len(client.get("/readings", params={"device_id": "demo-02"}).json()) == 1
+    assert client.get("/harvests", params={"device_id": "demo-01"}).json() == [harvest]
+
+
+def test_cooperative_tier_is_absent_from_public_views(
+    client: TestClient, db_path: Path
+) -> None:
+    seed(client)
+    assert client.post("/harvests", json=make_harvest()).status_code == 201
+    share(db_path, "demo-01", "demo-02", tier="cooperative")
+
+    assert client.get("/readings").json() == []
+    assert client.get("/harvests").json() == []
+    assert list(csv.DictReader(io.StringIO(client.get("/export.csv").text))) == []
+    assert len(client.get("/readings", params={"device_id": "demo-01"}).json()) == 4
+    assert len(client.get("/harvests", params={"device_id": "demo-01"}).json()) == 1
+
+
+def test_public_tier_appears_in_public_views(client: TestClient, db_path: Path) -> None:
+    seed(client)
+    harvest = make_harvest()
+    assert client.post("/harvests", json=harvest).status_code == 201
+    share(db_path, "demo-01", "demo-02")
+
+    expected_devices = ["demo-01", "demo-01", "demo-02", "demo-01", "demo-01"]
+    assert [item["device_id"] for item in client.get("/readings").json()] == expected_devices
+    assert client.get("/harvests").json() == [harvest]
+    rows = list(csv.DictReader(io.StringIO(client.get("/export.csv").text)))
+    assert [row["device_id"] for row in rows] == expected_devices
+
+
+def test_devices_report_sharing_tier_and_area_code(
+    client: TestClient, db_path: Path
+) -> None:
+    seed(client)
+    with ReadingStore(db_path) as store:
+        store.set_sharing_tier("demo-01", "cooperative")
+        store.set_sharing_tier("demo-02", "public")
+        store.set_area_code("demo-01", "ID-JB")
+
+    devices = {item["device_id"]: item for item in client.get("/devices").json()}
+    assert devices["demo-01"]["sharing_tier"] == "cooperative"
+    assert devices["demo-01"]["area_code"] == "ID-JB"
+    assert devices["demo-02"]["sharing_tier"] == "public"
+    assert devices["demo-02"]["area_code"] is None
+
+
+def test_devices_have_no_published_key(client: TestClient) -> None:
+    seed(client)
+    for item in client.get("/devices").json():
+        assert set(item) == {
+            "device_id",
+            "readings",
+            "first_timestamp",
+            "last_timestamp",
+            "quantities",
+            "sharing_tier",
+            "area_code",
+        }
 
 
 def test_forecast_without_prices(client: TestClient) -> None:
@@ -455,7 +531,7 @@ def test_post_single_harvest_and_get_round_trip(client: TestClient) -> None:
     assert listed.json()[0]["dry_mass_g"] is None
 
 
-def test_post_harvest_batch_and_publication(client: TestClient, db_path: Path) -> None:
+def test_post_harvest_batch_and_public_tier(client: TestClient, db_path: Path) -> None:
     payloads = [
         make_harvest(),
         make_harvest(
@@ -471,7 +547,7 @@ def test_post_harvest_batch_and_publication(client: TestClient, db_path: Path) -
     assert response.json() == {"inserted": 2}
     assert client.get("/harvests").json() == []
 
-    publish(db_path, "demo-02")
+    share(db_path, "demo-02")
     assert client.get("/harvests").json() == [payloads[1]]
     private = client.get("/harvests", params={"device_id": "demo-01"})
     assert private.json() == [payloads[0]]

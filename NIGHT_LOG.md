@@ -600,6 +600,46 @@
   and `harvest add` defaults to `source=simulated`, so a real measurement must pass
   `--source measured`.
 
+### Task 24 — Sharing tiers and coarse area
+
+- Replaced the boolean `published` flag with a per-device `sharing_tier`: `private`
+  (default), `cooperative`, `public`. Public exports (`GET /readings` unfiltered,
+  `GET /harvests` unfiltered, `GET /export.csv`, and the JSON/CSV export defaults) now
+  include only public-tier devices. `public_only=True` replaces the old
+  `published_only` parameter; cooperative and private data stay out of public views but
+  remain available in owner views.
+- Added an optional coarse `area_code` per device: trimmed free text, at most 64
+  characters, empty clears it, never GPS coordinates. Added a `consents` table and
+  `Consent` dataclass; every `set_sharing_tier` call appends one row with the new tier,
+  a UTC timestamp, and a trimmed self-declared `changed_by`. `withdraw` now deletes the
+  device row and its consent rows too.
+- Opening an old database migrates `devices(device_id, published)` in one transaction:
+  `published=1` becomes public, `published=0` becomes private, and the old column is
+  dropped. No consent rows are fabricated for the old flags.
+- CLI: new `pbr share DEVICE [--tier ...] [--area-code ...] [--changed-by NAME]`
+  (at least one of tier/area); `publish`/`unpublish` remain aliases for public/private
+  and now accept `--changed-by`; `simulate --publish` sets the public tier; withdraw
+  wording now says `sharing and consent records`. Tests cover each tier, area handling,
+  the aliases, migration, and consent history.
+- API: `GET /devices` now returns `sharing_tier` and `area_code` instead of `published`.
+- Docs: updated `README.md`, `docs/data-governance.md`, `docs/data-schema.md`, and
+  `docs/harvests.md` for tiers, area code, consent, migration, and `public_only`.
+- Files changed: `pbr/storage.py`, `pbr/api.py`, `pbr/__main__.py`,
+  `tests/test_storage.py`, `tests/test_api.py`, `tests/test_cli.py`,
+  `tests/test_harvest.py`, `README.md`, `docs/data-governance.md`,
+  `docs/data-schema.md`, `docs/harvests.md`, `TASKS.md`, `NIGHT_LOG.md`.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 442 passed, 1 warning;
+  `.venv/bin/ruff check .` -> clean; `git diff --check` -> clean. In temp dirs, a 1-day
+  simulate stored 100 readings; `share` produced all three tiers with the documented
+  output, area set/clear, and consent rows; `publish`/`unpublish` flipped the tier;
+  `simulate --publish` made demo-02 public; withdraw removed 100 readings plus its
+  device and consent rows. A manual legacy DB migrated public/private correctly,
+  reopened without the old column, and created no consent rows. API `GET /devices`
+  showed cooperative + `ID-JB-01`, while public views stayed empty for that device.
+- Uncertain: cooperative is currently a stored label with no aggregate endpoint or data
+  transfer; Task 25 is expected to add the aggregate view. `changed_by` is self-declared
+  and not authenticated. Migration deliberately leaves old choices without consent rows.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -682,3 +722,18 @@
   before real deployments if you want parity with sensor readings; that is a schema change.
 - Task 23: simulator harvest masses use a fixed 0.2 dry fraction (wet = dry / 0.2). It is
   an illustrative placeholder, not a measured value, and there is no CLI flag yet.
+
+- Task 24: the cooperative tier is stored and excluded from public exports, but this
+  version has no aggregate endpoint or data transfer for it; Task 25 is expected to add
+  the aggregate view. Say if cooperative should instead mean a specific remote server.
+- Task 24: `changed_by` is self-declared text, default `owner`, with no authentication.
+  It records who says they changed the tier, not proof of identity.
+- Task 24: migration maps the old publish flag to public/private and creates no consent
+  records for those historical choices, because the old format kept none. The first
+  change after migration is the first consent row.
+- Task 24: `area_code` is free text capped at 64 characters; nothing checks it against a
+  district list, so users must keep GPS coordinates and precise addresses out. Say if
+  you want a stricter format or a preset list.
+- Task 24: `withdraw` now also deletes the device row and consent records, and its
+  wording changed to `sharing and consent records`. Scripts that parsed the Task 23
+  wording must be updated.
