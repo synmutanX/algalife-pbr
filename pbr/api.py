@@ -19,11 +19,12 @@ from fastapi.responses import HTMLResponse
 
 from . import __version__
 from .forecast import ForecastInput, MechanisticForecaster, Prices
-from .schema import ReadingRecord, format_timestamp, parse_timestamp
+from .schema import HarvestRecord, ReadingRecord, format_timestamp, parse_timestamp
 from .series import device_series
 from .storage import ReadingStore
 
 ReadingPayload = ReadingRecord | list[ReadingRecord]
+HarvestPayload = HarvestRecord | list[HarvestRecord]
 
 # The forecaster is deterministic and stateless, so one instance serves all requests.
 _forecaster = MechanisticForecaster()
@@ -81,6 +82,30 @@ def create_app(db_path: str | Path = "pbr.db") -> FastAPI:
         records = store.query(
             device_id=device_id,
             quantity=quantity,
+            start=start_time,
+            end=end_time,
+            limit=limit,
+            published_only=device_id is None,
+        )
+        return [record.model_dump(mode="json") for record in records]
+
+    @app.post("/harvests", status_code=201)
+    async def create_harvests(payload: HarvestPayload, store: Store) -> dict[str, int]:
+        records = [payload] if isinstance(payload, HarvestRecord) else payload
+        return {"inserted": store.add_harvests(records)}
+
+    @app.get("/harvests")
+    async def list_harvests(
+        store: Store,
+        device_id: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        limit: int | None = Query(default=None, ge=0),
+    ) -> list[dict[str, object]]:
+        start_time = _query_timestamp(start, "start")
+        end_time = _query_timestamp(end, "end")
+        records = store.harvests(
+            device_id=device_id,
             start=start_time,
             end=end_time,
             limit=limit,

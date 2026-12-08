@@ -211,6 +211,52 @@ def test_simulate_posts_one_json_array(capsys: pytest.CaptureFixture[str]) -> No
     assert "server inserted 100" in capsys.readouterr().out
 
 
+def test_simulate_posts_readings_and_harvests_with_threshold(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _PostHandler.requests.clear()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _PostHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        code = _run(
+            [
+                "simulate",
+                "--days",
+                "2",
+                "--start",
+                FIXED_START,
+                "--seed",
+                "0",
+                "--post",
+                url,
+                "--harvest-threshold-g-per-l",
+                "0.1",
+                "--volume-l",
+                "20",
+            ]
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+    assert code == 0
+    assert [request["path"] for request in _PostHandler.requests] == [
+        "/readings",
+        "/harvests",
+    ]
+    assert len(_PostHandler.requests[0]["payload"]) == 196
+    harvests = _PostHandler.requests[1]["payload"]
+    assert isinstance(harvests, list)
+    assert len(harvests) == 1
+    assert harvests[0]["source"] == "simulated"
+    output = capsys.readouterr().out
+    assert f"posted to {url}/readings; server inserted 196 readings" in output
+    assert f"posted to {url}/harvests; server inserted 1 harvest" in output
+
+
 def test_simulate_db_and_post_are_mutually_exclusive(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -422,6 +468,163 @@ def test_simulate_publish_requires_db(
     assert not (tmp_path / "pbr.db").exists()
 
 
+def test_simulate_with_harvest_threshold_stores_readings_and_harvests(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "harvested.db"
+
+    code = _run(
+        [
+            "simulate",
+            "--days",
+            "2",
+            "--start",
+            FIXED_START,
+            "--device",
+            "demo-01",
+            "--seed",
+            "0",
+            "--db",
+            str(db_path),
+            "--harvest-threshold-g-per-l",
+            "0.1",
+            "--volume-l",
+            "20",
+        ]
+    )
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "Simulated 196 readings for device 'demo-01' (preset=spirulina, days=2.0, "
+        f"seed=0, source=simulated); recorded 1 harvest event; stored 196 in {db_path}\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.count() == 196
+        assert store.count_harvests() == 1
+        harvest = store.harvests()[0]
+    assert harvest.timestamp == datetime(2024, 1, 2, 10, 0, tzinfo=UTC)
+    assert harvest.device_id == "demo-01"
+    assert harvest.dry_mass_g is not None
+    assert harvest.wet_mass_g == pytest.approx(harvest.dry_mass_g / 0.2)
+    assert harvest.method == "simulated_threshold"
+    assert harvest.source == "simulated"
+
+
+def test_simulate_with_harvest_threshold_pluralizes_zero_events(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "no-harvests.db"
+
+    code = _run(
+        [
+            "simulate",
+            "--days",
+            "2",
+            "--start",
+            FIXED_START,
+            "--db",
+            str(db_path),
+            "--harvest-threshold-g-per-l",
+            "5",
+            "--volume-l",
+            "20",
+        ]
+    )
+
+    assert code == 0
+    assert "recorded 0 harvest events" in capsys.readouterr().out
+    with ReadingStore(db_path) as store:
+        assert store.count_harvests() == 0
+
+
+def test_simulate_harvest_threshold_requires_volume(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "unused.db"
+
+    code = _run(
+        [
+            "simulate",
+            "--days",
+            "1",
+            "--start",
+            FIXED_START,
+            "--db",
+            str(db_path),
+            "--harvest-threshold-g-per-l",
+            "0.1",
+        ]
+    )
+
+    assert code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "error: --harvest-threshold-g-per-l requires --volume-l\n"
+    assert not db_path.exists()
+
+
+def test_simulate_with_harvest_threshold_and_publish_keeps_published_last(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "harvested-published.db"
+
+    code = _run(
+        [
+            "simulate",
+            "--days",
+            "2",
+            "--start",
+            FIXED_START,
+            "--device",
+            "demo-01",
+            "--seed",
+            "0",
+            "--db",
+            str(db_path),
+            "--harvest-threshold-g-per-l",
+            "0.1",
+            "--volume-l",
+            "20",
+            "--publish",
+        ]
+    )
+
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "; recorded 1 harvest event; stored 196 in" in output
+    assert output.rstrip().endswith("; device published")
+    with ReadingStore(db_path) as store:
+        assert store.is_published("demo-01") is True
+        assert store.count_harvests() == 1
+
+
+def test_simulate_harvest_threshold_without_destination_reports_events(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = _run(
+        [
+            "simulate",
+            "--days",
+            "2",
+            "--start",
+            FIXED_START,
+            "--seed",
+            "0",
+            "--harvest-threshold-g-per-l",
+            "0.1",
+            "--volume-l",
+            "20",
+        ]
+    )
+
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "recorded 1 harvest event" in output
+    assert "nothing was stored" in output
+
+
 def test_publish_unpublish_withdraw_round_trip(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -465,12 +668,57 @@ def test_publish_unpublish_withdraw_round_trip(
     assert _run(["withdraw", "demo-01", "--db", str(db_path), "--yes"]) == 0
     captured = capsys.readouterr()
     assert captured.out == (
-        "device 'demo-01': withdrew 100 readings and its publish setting\n"
+        "device 'demo-01': withdrew 100 readings, 0 harvests, "
+        "and its publish setting\n"
     )
     assert captured.err == ""
     with ReadingStore(db_path) as store:
         assert store.count() == 0
         assert store.is_published("demo-01") is False
+
+
+def test_withdraw_deletes_device_harvests_with_readings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "withdraw-harvests.db"
+    _seed_one_day(db_path)
+    for device, timestamp in (
+        ("demo-01", FIXED_START),
+        ("demo-02", "2024-01-02T00:00:00Z"),
+    ):
+        assert (
+            _run(
+                [
+                    "harvest",
+                    "add",
+                    "--device",
+                    device,
+                    "--wet-mass-g",
+                    "10",
+                    "--method",
+                    "settling",
+                    "--timestamp",
+                    timestamp,
+                    "--db",
+                    str(db_path),
+                ]
+            )
+            == 0
+        )
+    capsys.readouterr()
+
+    assert _run(["withdraw", "demo-01", "--db", str(db_path), "--yes"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': withdrew 100 readings, 1 harvest, "
+        "and its publish setting\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.count() == 0
+        assert store.count_harvests() == 1
+        assert [record.device_id for record in store.harvests()] == ["demo-02"]
 
 
 @pytest.mark.parametrize("command", ["publish", "unpublish", "withdraw"])
@@ -498,9 +746,300 @@ def test_withdraw_unknown_device_deletes_nothing(
 
     captured = capsys.readouterr()
     assert captured.out == (
-        "device 'unknown': withdrew 0 readings and its publish setting\n"
+        "device 'unknown': withdrew 0 readings, 0 harvests, "
+        "and its publish setting\n"
     )
     assert captured.err == ""
+
+
+def test_harvest_add_then_list_round_trip(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "harvest.db"
+    with ReadingStore(db_path):
+        pass
+
+    code = _run(
+        [
+            "harvest",
+            "add",
+            "--device",
+            "demo-01",
+            "--wet-mass-g",
+            "120.5",
+            "--dry-mass-g",
+            "24.1",
+            "--method",
+            "settling",
+            "--timestamp",
+            FIXED_START,
+            "--db",
+            str(db_path),
+        ]
+    )
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': recorded harvest at 2024-01-01T00:00:00Z: "
+        "120.5 g wet, 24.1 g dry, method 'settling', source simulated\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        assert store.count() == 0
+        assert store.count_harvests() == 1
+        harvest = store.harvests()[0]
+    assert harvest.timestamp == datetime(2024, 1, 1, tzinfo=UTC)
+    assert harvest.device_id == "demo-01"
+    assert harvest.wet_mass_g == 120.5
+    assert harvest.dry_mass_g == 24.1
+    assert harvest.method == "settling"
+    assert harvest.source == "simulated"
+
+    assert _run(["harvest", "list", "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "1 harvest for all devices\n"
+        "2024-01-01T00:00:00Z  demo-01  120.5 g wet  24.1 g dry  "
+        "settling  simulated\n"
+    )
+    assert captured.err == ""
+
+
+def test_harvest_list_filters_by_device_and_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "filters.db"
+    with ReadingStore(db_path):
+        pass
+    for device, wet_mass, timestamp in (
+        ("demo-01", "10", "2024-01-01T00:00:00Z"),
+        ("demo-02", "20", "2024-01-02T00:00:00Z"),
+        ("demo-01", "30", "2024-01-03T00:00:00Z"),
+    ):
+        assert (
+            _run(
+                [
+                    "harvest",
+                    "add",
+                    "--device",
+                    device,
+                    "--wet-mass-g",
+                    wet_mass,
+                    "--dry-mass-g",
+                    "1",
+                    "--method",
+                    "settling",
+                    "--timestamp",
+                    timestamp,
+                    "--db",
+                    str(db_path),
+                ]
+            )
+            == 0
+        )
+    capsys.readouterr()
+
+    assert _run(["harvest", "list", "--device", "demo-01", "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "2 harvests for demo-01\n"
+        "2024-01-01T00:00:00Z  demo-01  10 g wet  1 g dry  settling  simulated\n"
+        "2024-01-03T00:00:00Z  demo-01  30 g wet  1 g dry  settling  simulated\n"
+    )
+    assert captured.err == ""
+
+    assert _run(["harvest", "list", "--limit", "1", "--db", str(db_path)]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "1 harvest for all devices\n"
+        "2024-01-01T00:00:00Z  demo-01  10 g wet  1 g dry  settling  simulated\n"
+    )
+    assert captured.err == ""
+
+
+def test_harvest_add_measured_without_dry_mass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "measured.db"
+    with ReadingStore(db_path):
+        pass
+
+    code = _run(
+        [
+            "harvest",
+            "add",
+            "--device",
+            "demo-01",
+            "--wet-mass-g",
+            "80",
+            "--method",
+            "scooping",
+            "--source",
+            "measured",
+            "--timestamp",
+            FIXED_START,
+            "--db",
+            str(db_path),
+        ]
+    )
+
+    assert code == 0
+    captured = capsys.readouterr()
+    assert captured.out == (
+        "device 'demo-01': recorded harvest at 2024-01-01T00:00:00Z: "
+        "80 g wet, dry not recorded, method 'scooping', source measured\n"
+    )
+    assert captured.err == ""
+    with ReadingStore(db_path) as store:
+        harvest = store.harvests()[0]
+    assert harvest.dry_mass_g is None
+    assert harvest.source == "measured"
+
+
+def test_harvest_add_rejects_dry_mass_above_wet(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "invalid-dry.db"
+    with ReadingStore(db_path):
+        pass
+
+    code = _run(
+        [
+            "harvest",
+            "add",
+            "--device",
+            "demo-01",
+            "--wet-mass-g",
+            "10",
+            "--dry-mass-g",
+            "20",
+            "--method",
+            "settling",
+            "--timestamp",
+            FIXED_START,
+            "--db",
+            str(db_path),
+        ]
+    )
+
+    assert code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "error: dry_mass_g must not exceed wet_mass_g, got 20.0 > 10.0\n"
+    )
+    with ReadingStore(db_path) as store:
+        assert store.count_harvests() == 0
+
+
+@pytest.mark.parametrize(
+    ("mass_args", "message"),
+    [
+        (["--wet-mass-g", "0"], "wet_mass_g: Input should be greater than 0"),
+        (["--wet-mass-g", "-5"], "wet_mass_g: Input should be greater than 0"),
+        (
+            ["--wet-mass-g", "10", "--dry-mass-g", "0"],
+            "dry_mass_g: Input should be greater than 0",
+        ),
+    ],
+)
+def test_harvest_add_rejects_nonpositive_mass(
+    mass_args: list[str],
+    message: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    db_path = tmp_path / "invalid-mass.db"
+    with ReadingStore(db_path):
+        pass
+
+    code = _run(
+        [
+            "harvest",
+            "add",
+            "--device",
+            "demo-01",
+            *mass_args,
+            "--method",
+            "settling",
+            "--timestamp",
+            FIXED_START,
+            "--db",
+            str(db_path),
+        ]
+    )
+
+    assert code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"error: {message}\n"
+    with ReadingStore(db_path) as store:
+        assert store.count_harvests() == 0
+
+
+def test_harvest_add_rejects_bad_timestamp(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "invalid-timestamp.db"
+    with ReadingStore(db_path):
+        pass
+
+    code = _run(
+        [
+            "harvest",
+            "add",
+            "--device",
+            "demo-01",
+            "--wet-mass-g",
+            "10",
+            "--method",
+            "settling",
+            "--timestamp",
+            "yesterday",
+            "--db",
+            str(db_path),
+        ]
+    )
+
+    assert code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "error: timestamp must be ISO 8601, got 'yesterday'\n"
+    with ReadingStore(db_path) as store:
+        assert store.count_harvests() == 0
+
+
+def test_harvest_add_rejects_missing_database(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db_path = tmp_path / "missing-harvest.db"
+
+    code = _run(
+        [
+            "harvest",
+            "add",
+            "--device",
+            "demo-01",
+            "--wet-mass-g",
+            "10",
+            "--method",
+            "settling",
+            "--timestamp",
+            FIXED_START,
+            "--db",
+            str(db_path),
+        ]
+    )
+
+    assert code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"error: database {db_path} does not exist\n"
+    assert not db_path.exists()
 
 
 def _seed_one_day(db_path: Path) -> None:
@@ -538,12 +1077,17 @@ def test_withdraw_prompts_and_proceeds_on_yes(
 
     captured = capsys.readouterr()
     assert captured.out == (
-        "device 'demo-01': withdrew 100 readings and its publish setting\n"
+        "device 'demo-01': withdrew 100 readings, 0 harvests, "
+        "and its publish setting\n"
     )
     assert captured.err == ""
     assert len(prompts) == 1
-    assert "delete all readings" in prompts[0]
-    assert "[y/N]" in prompts[0]
+    assert prompts == [
+        (
+            "device 'demo-01': delete all readings, harvests, and the publish "
+            "setting? This cannot be undone. [y/N] "
+        )
+    ]
     with ReadingStore(db_path) as store:
         assert store.count() == 0
 

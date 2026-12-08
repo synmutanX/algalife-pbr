@@ -8,9 +8,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
-from pbr.schema import ReadingRecord
-from pbr.storage import FIELDS, DeviceSummary, ReadingStore
+from pbr.schema import HarvestRecord, ReadingRecord
+from pbr.storage import (
+    FIELDS,
+    HARVEST_FIELDS,
+    DeviceSummary,
+    ReadingStore,
+    Withdrawal,
+)
 
 UTC = timezone.utc
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -36,6 +43,25 @@ def make_record(
         source=source,
         calibration_id=calibration_id,
         firmware_version=firmware_version,
+    )
+
+
+def make_harvest(
+    hours: float,
+    *,
+    device_id: str = "demo-01",
+    wet_mass_g: float = 2.5,
+    dry_mass_g: float | None = 0.5,
+    method: str = "simulated_threshold",
+    source: str = "simulated",
+) -> HarvestRecord:
+    return HarvestRecord(
+        timestamp=T0 + timedelta(hours=hours),
+        device_id=device_id,
+        wet_mass_g=wet_mass_g,
+        dry_mass_g=dry_mass_g,
+        method=method,
+        source=source,
     )
 
 
@@ -72,6 +98,15 @@ def records() -> list[ReadingRecord]:
             unit="µmol m-2 s-1",
             calibration_id=None,
         ),
+    ]
+
+
+@pytest.fixture
+def harvest_events() -> list[HarvestRecord]:
+    return [
+        make_harvest(0),
+        make_harvest(1, device_id="demo-02", source="measured", method="manual"),
+        make_harvest(2, wet_mass_g=3.0, dry_mass_g=None, method="filtered, rinsed"),
     ]
 
 
@@ -291,7 +326,7 @@ def test_withdraw_deletes_only_the_target_device(
     store.set_published("demo-01")
     store.set_published("demo-02")
 
-    assert store.withdraw("demo-01") == 4
+    assert store.withdraw("demo-01") == Withdrawal(readings=4, harvests=0)
 
     assert store.count() == 1
     assert store.query() == [records[2]]
@@ -300,7 +335,7 @@ def test_withdraw_deletes_only_the_target_device(
     assert [summary.device_id for summary in store.devices()] == ["demo-02"]
     assert store.query(published_only=True) == [records[2]]
 
-    assert store.withdraw("unknown-device") == 0
+    assert store.withdraw("unknown-device") == Withdrawal(readings=0, harvests=0)
     assert store.count() == 1
 
 
@@ -336,3 +371,176 @@ def test_exports_default_to_published_devices_only(
     backup_csv = tmp_path / "backup.csv"
     assert store.export_csv(backup_csv, published_only=False) == len(records)
     assert "demo-02" in backup_csv.read_text(encoding="utf-8")
+
+
+def test_add_harvest_and_count(
+    store: ReadingStore, harvest_events: list[HarvestRecord]
+) -> None:
+    assert store.add_harvest(harvest_events[0]) == 1
+    assert store.add_harvests(harvest_events[1:]) == 2
+    assert store.count_harvests() == 3
+    assert store.harvests() == harvest_events
+
+
+def test_harvests_order_by_timestamp(
+    store: ReadingStore, harvest_events: list[HarvestRecord]
+) -> None:
+    store.add_harvests(reversed(harvest_events))
+
+    assert store.harvests() == harvest_events
+
+
+def test_harvest_filters_by_device_and_time(
+    store: ReadingStore, harvest_events: list[HarvestRecord]
+) -> None:
+    store.add_harvests(harvest_events)
+
+    assert store.harvests(device_id="demo-01") == [
+        harvest_events[0],
+        harvest_events[2],
+    ]
+    assert store.harvests(
+        start=datetime(2026, 1, 1, 1, tzinfo=UTC),
+        end=datetime(2026, 1, 1, 2, tzinfo=UTC),
+    ) == harvest_events[1:]
+    assert store.harvests(start="2026-01-01T07:00:00+07:00") == harvest_events
+    assert store.harvests(limit=2) == harvest_events[:2]
+    assert store.harvests(limit=0) == []
+
+
+def test_harvests_reject_bad_limit(store: ReadingStore) -> None:
+    with pytest.raises(ValueError, match="limit"):
+        store.harvests(limit=-1)
+    with pytest.raises(TypeError, match="limit"):
+        store.harvests(limit="2")  # type: ignore[arg-type]
+
+
+def test_harvest_json_round_trip(
+    tmp_path: Path, harvest_events: list[HarvestRecord]
+) -> None:
+    exported = tmp_path / "harvests.json"
+    with ReadingStore(tmp_path / "source.db") as source:
+        source.add_harvests(harvest_events)
+        assert source.export_harvests_json(exported, published_only=False) == 3
+
+    payload = json.loads(exported.read_text(encoding="utf-8"))
+    assert isinstance(payload, list)
+    assert len(payload) == 3
+    assert payload[0]["timestamp"] == "2026-01-01T00:00:00Z"
+    assert payload[2]["dry_mass_g"] is None
+    assert payload[1]["source"] == "measured"
+
+    with ReadingStore(tmp_path / "target.db") as target:
+        assert target.import_harvests_json(exported) == 3
+        assert target.harvests() == harvest_events
+
+
+def test_harvest_csv_round_trip(
+    tmp_path: Path, harvest_events: list[HarvestRecord]
+) -> None:
+    exported = tmp_path / "harvests.csv"
+    with ReadingStore(tmp_path / "source.db") as source:
+        source.add_harvests(harvest_events)
+        assert source.export_harvests_csv(exported, published_only=False) == 3
+
+    lines = exported.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ",".join(HARVEST_FIELDS)
+    assert len(lines) == len(harvest_events) + 1
+    assert "filtered, rinsed" in lines[3]
+    assert lines[3].split(",")[3] == ""
+
+    with ReadingStore(tmp_path / "target.db") as target:
+        assert target.import_harvests_csv(exported) == 3
+        assert target.harvests() == harvest_events
+
+
+def test_harvest_exports_default_to_published_devices_only(
+    tmp_path: Path, store: ReadingStore, harvest_events: list[HarvestRecord]
+) -> None:
+    store.add_harvests(harvest_events)
+    store.set_published("demo-01")
+
+    assert store.harvests(published_only=True) == [
+        harvest_events[0],
+        harvest_events[2],
+    ]
+
+    public_json = tmp_path / "public.json"
+    assert store.export_harvests_json(public_json) == 2
+    public_devices = {item["device_id"] for item in json.loads(public_json.read_text())}
+    assert public_devices == {"demo-01"}
+
+    backup_json = tmp_path / "backup.json"
+    assert store.export_harvests_json(backup_json, published_only=False) == 3
+    assert len(json.loads(backup_json.read_text())) == 3
+
+    public_csv = tmp_path / "public.csv"
+    assert store.export_harvests_csv(public_csv) == 2
+    assert "demo-02" not in public_csv.read_text(encoding="utf-8")
+
+    backup_csv = tmp_path / "backup.csv"
+    assert store.export_harvests_csv(backup_csv, published_only=False) == 3
+    assert "demo-02" in backup_csv.read_text(encoding="utf-8")
+
+
+def test_harvest_json_import_rejects_bad_index(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.json"
+    bad.write_text(
+        '[{"timestamp": "2026-01-01T00:00:00Z", "device_id": "demo-01", '
+        '"wet_mass_g": 2.5, "dry_mass_g": null, "method": "manual", '
+        '"source": "estimated"}]',
+        encoding="utf-8",
+    )
+    with ReadingStore(tmp_path / "pbr.db") as store:
+        with pytest.raises(ValueError, match="harvest 0"):
+            store.import_harvests_json(bad)
+        non_array = tmp_path / "non-array.json"
+        non_array.write_text("{}", encoding="utf-8")
+        with pytest.raises(TypeError, match="array"):
+            store.import_harvests_json(non_array)
+
+
+def test_harvest_csv_import_rejects_bad_line(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.csv"
+    bad.write_text(
+        ",".join(HARVEST_FIELDS)
+        + "\n2026-01-01T00:00:00Z,demo-01,2.5,3.0,manual,simulated\n",
+        encoding="utf-8",
+    )
+    with ReadingStore(tmp_path / "pbr.db") as store, pytest.raises(
+        ValueError, match="line 2"
+    ):
+        store.import_harvests_csv(bad)
+
+    missing = tmp_path / "missing.csv"
+    missing.write_text("timestamp,device_id\n2026-01-01T00:00:00Z,demo-01\n")
+    with ReadingStore(tmp_path / "pbr.db") as store, pytest.raises(
+        ValueError, match="missing"
+    ):
+        store.import_harvests_csv(missing)
+
+
+def test_withdraw_deletes_only_the_target_devices_harvests(
+    store: ReadingStore, harvest_events: list[HarvestRecord]
+) -> None:
+    store.insert_many([make_record(0), make_record(1), make_record(2, device_id="demo-02")])
+    store.add_harvests(harvest_events)
+    store.set_published("demo-01")
+    store.set_published("demo-02")
+
+    assert store.withdraw("demo-01") == Withdrawal(readings=2, harvests=2)
+
+    assert store.count() == 1
+    assert store.count_harvests() == 1
+    assert store.harvests() == [harvest_events[1]]
+    assert store.is_published("demo-01") is False
+    assert store.is_published("demo-02") is True
+
+    assert store.withdraw("unknown-device") == Withdrawal(readings=0, harvests=0)
+    assert store.count_harvests() == 1
+
+
+@pytest.mark.parametrize("device_id", ["", "   "])
+def test_blank_device_id_is_rejected_for_harvests(device_id: str) -> None:
+    with pytest.raises(ValidationError, match="device_id"):
+        make_harvest(0, device_id=device_id)

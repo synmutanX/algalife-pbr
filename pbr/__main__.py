@@ -12,11 +12,19 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import uvicorn
+from pydantic import ValidationError
 
 from . import __version__
 from .forecast import ForecastInput, MechanisticForecaster, Prices, format_forecast
+from .harvest import harvests_from_simulation
 from .model import PRESETS, growth
-from .schema import ReadingRecord, parse_timestamp
+from .schema import (
+    SOURCES,
+    HarvestRecord,
+    ReadingRecord,
+    format_timestamp,
+    parse_timestamp,
+)
 from .sensors import simulated_sensors
 from .storage import ReadingStore
 
@@ -29,6 +37,11 @@ def _timestamp(value: str) -> datetime:
         return parse_timestamp(value)
     except (TypeError, ValueError) as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _counted(count: int, noun: str) -> str:
+    """Format a count with a singular or plural noun."""
+    return f"{count} {noun}{'' if count == 1 else 's'}"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -102,6 +115,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     simulate_parser.add_argument(
+        "--harvest-threshold-g-per-l",
+        type=float,
+        default=None,
+        metavar="F",
+        help=(
+            "also record one simulated harvest each time the simulated biomass "
+            "crosses this threshold (requires --volume-l)"
+        ),
+    )
+    simulate_parser.add_argument(
+        "--volume-l",
+        type=float,
+        default=None,
+        metavar="L",
+        help="reactor volume in litres, required with --harvest-threshold-g-per-l",
+    )
+
+    simulate_parser.add_argument(
         "--publish",
         action="store_true",
         help="also publish the device after storing (requires --db)",
@@ -138,10 +169,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     withdraw_parser = subparsers.add_parser(
         "withdraw",
-        help="delete a device's readings and publish setting",
+        help="delete a device's readings, harvests, and publish setting",
         description=(
-            "Delete every stored reading for a device and its publish setting. "
-            "Other devices are untouched."
+            "Delete every stored reading and harvest event for a device and its "
+            "publish setting. Other devices are untouched."
         ),
     )
     withdraw_parser.add_argument("device", metavar="DEVICE", help="device id to withdraw")
@@ -157,6 +188,97 @@ def build_parser() -> argparse.ArgumentParser:
         help="SQLite database to update (default: %(default)s)",
     )
     withdraw_parser.set_defaults(handler=_withdraw)
+
+    harvest_parser = subparsers.add_parser(
+        "harvest",
+        help="record and list biomass harvest events",
+        description="Record and list biomass harvest events in a local database.",
+    )
+    harvest_subparsers = harvest_parser.add_subparsers(
+        dest="harvest_command", required=True, metavar="COMMAND"
+    )
+
+    harvest_add_parser = harvest_subparsers.add_parser(
+        "add",
+        help="record one harvest event",
+        description=(
+            "Record one biomass harvest event in an existing local database. "
+            "There is no hardware yet, so the default source is simulated; pass "
+            "--source measured only for real measurements."
+        ),
+    )
+    harvest_add_parser.add_argument(
+        "--device", required=True, metavar="ID", help="device id the biomass came from"
+    )
+    harvest_add_parser.add_argument(
+        "--wet-mass-g", type=float, required=True, metavar="G", help="wet mass in grams"
+    )
+    harvest_add_parser.add_argument(
+        "--dry-mass-g",
+        type=float,
+        default=None,
+        metavar="G",
+        help="dry mass in grams, when determined (default: not recorded)",
+    )
+    harvest_add_parser.add_argument(
+        "--method",
+        required=True,
+        metavar="TEXT",
+        help="how the harvest was taken, e.g. settling",
+    )
+    harvest_add_parser.add_argument(
+        "--source",
+        choices=SOURCES,
+        default="simulated",
+        help="provenance of this record (default: %(default)s)",
+    )
+    harvest_add_parser.add_argument(
+        "--timestamp",
+        default=None,
+        metavar="TIMESTAMP",
+        help="ISO 8601 harvest time (default: the current UTC time)",
+    )
+    harvest_add_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="existing SQLite database to update (default: %(default)s)",
+    )
+    harvest_add_parser.set_defaults(handler=_harvest_add)
+
+    harvest_list_parser = harvest_subparsers.add_parser(
+        "list",
+        help="list harvest events",
+        description="List harvest events from an existing local database, oldest first.",
+    )
+    harvest_list_parser.add_argument(
+        "--device",
+        default=None,
+        metavar="ID",
+        help="only this device (default: all devices)",
+    )
+    harvest_list_parser.add_argument(
+        "--start",
+        default=None,
+        metavar="TIMESTAMP",
+        help="only harvests at or after this ISO 8601 time",
+    )
+    harvest_list_parser.add_argument(
+        "--end",
+        default=None,
+        metavar="TIMESTAMP",
+        help="only harvests at or before this ISO 8601 time",
+    )
+    harvest_list_parser.add_argument(
+        "--limit", type=int, default=None, metavar="N", help="show at most N harvests"
+    )
+    harvest_list_parser.add_argument(
+        "--db",
+        default="pbr.db",
+        metavar="PATH",
+        help="existing SQLite database to read (default: %(default)s)",
+    )
+    harvest_list_parser.set_defaults(handler=_harvest_list)
 
     serve_parser = subparsers.add_parser(
         "serve",
@@ -292,6 +414,12 @@ def _simulate(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+    if args.harvest_threshold_g_per_l is not None and args.volume_l is None:
+        print(
+            "error: --harvest-threshold-g-per-l requires --volume-l",
+            file=sys.stderr,
+        )
+        return 1
     try:
         start = args.start
         if start is None:
@@ -316,6 +444,14 @@ def _simulate(args: argparse.Namespace) -> int:
             for sensor in simulated_sensors(simulation)
             for reading in sensor.readings()
         ]
+        harvests: list[HarvestRecord] = []
+        if args.harvest_threshold_g_per_l is not None:
+            harvests = harvests_from_simulation(
+                simulation,
+                device_id=args.device,
+                threshold_g_per_l=args.harvest_threshold_g_per_l,
+                volume_l=args.volume_l,
+            )
     except (TypeError, ValueError, OverflowError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -325,34 +461,47 @@ def _simulate(args: argparse.Namespace) -> int:
         f"Simulated {len(records)} readings for device {args.device!r} "
         f"(preset={args.preset}, days={args.days}, seed={args.seed}, source=simulated)"
     )
+    harvest_suffix = ""
+    if args.harvest_threshold_g_per_l is not None:
+        count = len(harvests)
+        harvest_suffix = f"; recorded {count} harvest event" + (
+            "" if count == 1 else "s"
+        )
 
     if args.db is not None:
         try:
             with ReadingStore(args.db) as store:
                 inserted = store.insert_many(records)
+                if args.harvest_threshold_g_per_l is not None:
+                    store.add_harvests(harvests)
                 if args.publish:
                     store.set_published(args.device)
         except (OSError, sqlite3.Error) as exc:
             print(f"error: could not write {args.db}: {exc}", file=sys.stderr)
             return 1
         published_suffix = "; device published" if args.publish else ""
-        print(f"{summary}; stored {inserted} in {args.db}{published_suffix}")
+        print(
+            f"{summary}{harvest_suffix}; stored {inserted} in {args.db}"
+            f"{published_suffix}"
+        )
         return 0
 
     if args.post is not None:
+        if args.harvest_threshold_g_per_l is not None:
+            return _post_with_harvests(
+                args.post, records, harvests, f"{summary}{harvest_suffix}"
+            )
         return _post(args.post, records, summary)
 
     print(
-        f"{summary}. Status: nothing was stored; pass --db PATH to save to SQLite "
-        "or --post to send the readings to a running API."
+        f"{summary}{harvest_suffix}. Status: nothing was stored; pass --db PATH to "
+        "save to SQLite or --post to send the readings to a running API."
     )
     return 0
 
 
-def _post(url: str, records: list[ReadingRecord], summary: str) -> int:
-    """POST all records to ``url`` as one JSON array and report the result."""
-    endpoint = url.rstrip("/") + "/readings"
-    payload = [record.model_dump(mode="json") for record in records]
+def _post_json(endpoint: str, payload: object) -> int | None:
+    """POST one JSON payload; return the inserted count, or None on failure."""
     try:
         request = urllib.request.Request(
             endpoint,
@@ -367,22 +516,63 @@ def _post(url: str, records: list[ReadingRecord], summary: str) -> int:
         detail = exc.read().decode("utf-8", "replace").strip()
         message = f"error: {endpoint} returned HTTP {exc.code}"
         print(f"{message}: {detail}" if detail else message, file=sys.stderr)
-        return 1
+        return None
     except (urllib.error.URLError, OSError, ValueError) as exc:
         print(f"error: could not POST to {endpoint}: {exc}", file=sys.stderr)
-        return 1
+        return None
 
     if status != 201:
-        print(f"error: {endpoint} returned HTTP {status}, expected 201", file=sys.stderr)
-        return 1
+        print(
+            f"error: {endpoint} returned HTTP {status}, expected 201",
+            file=sys.stderr,
+        )
+        return None
 
     try:
         inserted = json.loads(body)["inserted"]
     except (KeyError, TypeError, ValueError):
         print(f"error: invalid response from {endpoint}: {body!r}", file=sys.stderr)
-        return 1
+        return None
+    if not isinstance(inserted, int):
+        print(f"error: invalid response from {endpoint}: {body!r}", file=sys.stderr)
+        return None
+    return inserted
 
+
+def _post(url: str, records: list[ReadingRecord], summary: str) -> int:
+    """POST all records to ``url`` as one JSON array and report the result."""
+    endpoint = url.rstrip("/") + "/readings"
+    payload = [record.model_dump(mode="json") for record in records]
+    inserted = _post_json(endpoint, payload)
+    if inserted is None:
+        return 1
     print(f"{summary}; posted to {endpoint}; server inserted {inserted}")
+    return 0
+
+
+def _post_with_harvests(
+    url: str,
+    records: list[ReadingRecord],
+    harvests: list[HarvestRecord],
+    summary: str,
+) -> int:
+    """POST readings and harvests separately and report both inserted counts."""
+    base = url.rstrip("/")
+    readings_endpoint = base + "/readings"
+    harvests_endpoint = base + "/harvests"
+    readings_payload = [record.model_dump(mode="json") for record in records]
+    inserted_readings = _post_json(readings_endpoint, readings_payload)
+    if inserted_readings is None:
+        return 1
+    harvests_payload = [record.model_dump(mode="json") for record in harvests]
+    inserted_harvests = _post_json(harvests_endpoint, harvests_payload)
+    if inserted_harvests is None:
+        return 1
+    print(
+        f"{summary}; posted to {readings_endpoint}; server inserted "
+        f"{inserted_readings} readings; posted to {harvests_endpoint}; server "
+        f"inserted {_counted(inserted_harvests, 'harvest')}"
+    )
     return 0
 
 
@@ -421,14 +611,14 @@ def _unpublish(args: argparse.Namespace) -> int:
 
 
 def _withdraw(args: argparse.Namespace) -> int:
-    """Delete a device's readings and publish setting, after confirmation."""
+    """Delete a device's readings, harvests, and publish setting."""
     if _missing_database(args.db):
         return 1
     if not args.yes:
         try:
             answer = input(
-                f"device {args.device!r}: delete all readings and the publish setting? "
-                "This cannot be undone. [y/N] "
+                f"device {args.device!r}: delete all readings, harvests, and the "
+                "publish setting? This cannot be undone. [y/N] "
             )
         except EOFError:
             print(
@@ -446,7 +636,91 @@ def _withdraw(args: argparse.Namespace) -> int:
     except (OSError, sqlite3.Error, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    print(f"device {args.device!r}: withdrew {deleted} readings and its publish setting")
+    print(
+        f"device {args.device!r}: withdrew "
+        f"{_counted(deleted.readings, 'reading')}, "
+        f"{_counted(deleted.harvests, 'harvest')}, and its publish setting"
+    )
+    return 0
+
+
+def _format_dry_mass(value: float | None) -> str:
+    return "dry not recorded" if value is None else f"{value:g} g dry"
+
+
+def _validation_error_message(exc: ValidationError) -> str:
+    """Return the first validation error as one CLI-sized line."""
+    error = exc.errors()[0]
+    message = str(error["msg"]).removeprefix("Value error, ")
+
+    location = ".".join(str(part) for part in error["loc"])
+    return f"{location}: {message}" if location else message
+
+
+def _harvest_add(args: argparse.Namespace) -> int:
+    """Record one harvest event in an existing database."""
+    if _missing_database(args.db):
+        return 1
+    try:
+        timestamp = (
+            datetime.now(timezone.utc)
+            if args.timestamp is None
+            else parse_timestamp(args.timestamp)
+        )
+        record = HarvestRecord(
+            timestamp=timestamp,
+            device_id=args.device,
+            wet_mass_g=args.wet_mass_g,
+            dry_mass_g=args.dry_mass_g,
+            method=args.method,
+            source=args.source,
+        )
+    except ValidationError as exc:
+        print(f"error: {_validation_error_message(exc)}", file=sys.stderr)
+        return 1
+    except (TypeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    try:
+        with ReadingStore(args.db) as store:
+            store.add_harvest(record)
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"device {record.device_id!r}: recorded harvest at "
+        f"{format_timestamp(record.timestamp)}: {record.wet_mass_g:g} g wet, "
+        f"{_format_dry_mass(record.dry_mass_g)}, method {record.method!r}, "
+        f"source {record.source}"
+    )
+    return 0
+
+
+def _harvest_list(args: argparse.Namespace) -> int:
+    """List harvest events from an existing database, oldest first."""
+    if _missing_database(args.db):
+        return 1
+    try:
+        start = parse_timestamp(args.start) if args.start is not None else None
+        end = parse_timestamp(args.end) if args.end is not None else None
+        with ReadingStore(args.db) as store:
+            records = store.harvests(
+                device_id=args.device,
+                start=start,
+                end=end,
+                limit=args.limit,
+            )
+    except (OSError, sqlite3.Error, TypeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    scope = "all devices" if args.device is None else args.device
+    print(f"{_counted(len(records), 'harvest')} for {scope}")
+    for record in records:
+        print(
+            f"{format_timestamp(record.timestamp)}  {record.device_id}  "
+            f"{record.wet_mass_g:g} g wet  {_format_dry_mass(record.dry_mass_g)}  "
+            f"{record.method}  {record.source}"
+        )
     return 0
 
 

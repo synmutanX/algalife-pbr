@@ -1,10 +1,13 @@
-"""Open data schema for one photobioreactor reading.
+"""Open data schema for photobioreactor readings and harvest events.
 
-The format is long/tidy: one record per reading, with the time, device,
+The reading format is long/tidy: one record per reading, with the time, device,
 quantity, value, unit, provenance (``source``), calibration, and firmware
 version. A record is either ``source="simulated"`` or ``source="measured"``;
 the field is required so every record declares whether it is simulated model
 output or a measured value.
+
+A harvest record is one biomass removal from a reactor, with wet and dry mass
+and the same required provenance.
 """
 
 from __future__ import annotations
@@ -20,12 +23,21 @@ from pydantic import (
     ValidationInfo,
     field_serializer,
     field_validator,
+    model_validator,
 )
 
 SIMULATED = "simulated"
 MEASURED = "measured"
 Source = Literal["simulated", "measured"]
 SOURCES: tuple[str, ...] = (SIMULATED, MEASURED)
+HARVEST_FIELDS: tuple[str, ...] = (
+    "timestamp",
+    "device_id",
+    "wet_mass_g",
+    "dry_mass_g",
+    "method",
+    "source",
+)
 
 Text = Annotated[str, StringConstraints(min_length=1)]
 
@@ -138,6 +150,82 @@ class ReadingRecord(BaseModel):
         if value is not None and not value.strip():
             raise ValueError("calibration_id must be null or a non-empty string")
         return value
+
+    @field_serializer("timestamp", when_used="json")
+    def _serialise_timestamp(self, value: datetime) -> str:
+        return format_timestamp(value)
+
+    @property
+    def is_simulated(self) -> bool:
+        """Whether this record came from the simulator."""
+        return self.source == SIMULATED
+
+
+class HarvestRecord(BaseModel):
+    """One harvest event in the open PBR data format.
+
+    ``timestamp`` is normalised to UTC. ``source`` is required, exactly as for
+    readings. ``dry_mass_g`` is optional, but when both masses are given the
+    dry mass must not exceed the wet mass.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        title="PBR harvest",
+        json_schema_extra={"$schema": "https://json-schema.org/draft/2020-12/schema"},
+    )
+
+    timestamp: datetime = Field(
+        description="Harvest time. Normalised to UTC; ISO 8601 when serialised.",
+    )
+    device_id: Text = Field(
+        description="Identifier of the reactor the biomass came from.",
+    )
+    wet_mass_g: float = Field(
+        gt=0,
+        allow_inf_nan=False,
+        description="Wet mass collected, in grams.",
+    )
+    dry_mass_g: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        description=(
+            "Dry mass, in grams, or null when it was not determined. Must not "
+            "exceed wet_mass_g."
+        ),
+    )
+    method: Text = Field(
+        description="How the harvest was taken, e.g. simulated_threshold.",
+    )
+    source: Source = Field(
+        description=(
+            "Provenance: simulated (from pbr.model) or measured (from hardware). "
+            "Required; there is no default."
+        ),
+    )
+
+    @field_validator("timestamp")
+    @classmethod
+    def _normalise_timestamp(cls, value: datetime) -> datetime:
+        return as_utc(value)
+
+    @field_validator("device_id", "method")
+    @classmethod
+    def _reject_blank(cls, value: str, info: ValidationInfo) -> str:
+        if not value.strip():
+            raise ValueError(f"{info.field_name} must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def _dry_mass_not_above_wet(self) -> HarvestRecord:
+        if self.dry_mass_g is not None and self.dry_mass_g > self.wet_mass_g:
+            raise ValueError(
+                "dry_mass_g must not exceed wet_mass_g, got "
+                f"{self.dry_mass_g!r} > {self.wet_mass_g!r}"
+            )
+        return self
 
     @field_serializer("timestamp", when_used="json")
     def _serialise_timestamp(self, value: datetime) -> str:

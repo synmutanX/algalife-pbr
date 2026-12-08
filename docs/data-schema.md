@@ -1,13 +1,16 @@
 # PBR data format
 
-**What this is:** the open format for one photobioreactor reading, and how this
-repository stores and exchanges it as JSON, CSV, and SQLite.
+**What this is:** the open format for photobioreactor readings and harvest
+events, and how this repository stores and exchanges them as JSON, CSV, and
+SQLite.
 **Who it is for:** schools, cooperatives, and reviewers who want to read or check the
 data without reading the Python code.
 
-The machine-readable definition is in [`data-schema.json`](data-schema.json)
-(JSON Schema draft 2020-12). The Python model is `pbr.schema.ReadingRecord`, and the
-SQLite store is `pbr.storage.ReadingStore`.
+The machine-readable definition for readings is in
+[`data-schema.json`](data-schema.json) (JSON Schema draft 2020-12); harvest
+events use [`harvest-schema.json`](harvest-schema.json). The Python models are
+`pbr.schema.ReadingRecord` and `pbr.schema.HarvestRecord`, and the SQLite store
+is `pbr.storage.ReadingStore`.
 
 ## One reading, eight fields
 
@@ -98,7 +101,7 @@ validates each row and reports the line number when a row is invalid.
 `ReadingStore.export_csv(path)` also defaults to published devices only, like the
 JSON export. Pass `published_only=False` for a full local backup.
 
-`ReadingStore` keeps two tables:
+`ReadingStore` keeps three tables:
 
 ```sql
 CREATE TABLE readings (
@@ -112,6 +115,15 @@ CREATE TABLE readings (
     calibration_id TEXT,
     firmware_version TEXT NOT NULL
 );
+CREATE TABLE harvests (
+    id INTEGER PRIMARY KEY,
+    timestamp TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    wet_mass_g REAL NOT NULL,
+    dry_mass_g REAL,
+    method TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('simulated', 'measured'))
+);
 CREATE TABLE devices (
     device_id TEXT PRIMARY KEY,
     published INTEGER NOT NULL DEFAULT 0 CHECK (published IN (0, 1))
@@ -124,8 +136,9 @@ present), so text comparison is chronological. JSON and CSV exports use the
 shorter form, dropping `.000000` when the fraction is zero.
 
 `devices` stores the local publish flag. A device with no row is not published,
-and `published` is 0 or 1. `ReadingStore.set_published()`, `is_published()`, and
-`withdraw()` manage that flag and the device's readings.
+and `published` is 0 or 1. `ReadingStore.set_published()` and `is_published()`
+manage that flag; `withdraw()` deletes a device's readings, harvests, and
+publish row and returns the deleted counts.
 
 `ReadingStore.query()` can filter by `device_id`, `quantity`, and an inclusive time
 range, and can cap the result with `limit`. Rows are returned oldest first. It
@@ -164,3 +177,59 @@ records. The tests check this for both JSON and CSV, including a null calibratio
 and a non-ASCII unit. The exports are plain files, so another program does not
 need this repository to read them, but it must follow the same field rules to be
 accepted on import.
+
+## Harvest events
+
+A harvest event records biomass removed from a reactor. It is a separate record
+type, defined in [`harvest-schema.json`](harvest-schema.json) and the Python
+model `pbr.schema.HarvestRecord`; `pbr.harvest.harvests_from_simulation()`
+creates simulated events when a growth run crosses a biomass threshold.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `timestamp` | string | yes | Harvest time in ISO 8601, always UTC with a `Z` suffix. Naive timestamps are rejected. |
+| `device_id` | string | yes | Name of the reactor the biomass came from. |
+| `wet_mass_g` | number | yes | Wet mass collected, in grams. Must be finite and greater than 0. |
+| `dry_mass_g` | number or null | no | Dry mass, in grams. Null when it was not determined; when given it must be finite, greater than 0, and no larger than `wet_mass_g`. |
+| `method` | string | yes | How the harvest was taken, e.g. `simulated_threshold`. |
+| `source` | string | yes | `simulated` or `measured`. The field has no default. |
+
+The `source` rule is the same as for readings: a harvest without it is invalid
+and is rejected at every entry point.
+
+The JSON form is an array of harvest objects:
+
+```json
+[
+  {
+    "timestamp": "2026-01-01T00:00:00Z",
+    "device_id": "demo-01",
+    "wet_mass_g": 2.5,
+    "dry_mass_g": 0.5,
+    "method": "simulated_threshold",
+    "source": "simulated"
+  }
+]
+```
+
+The CSV form has one header row with exactly these columns:
+
+```
+timestamp,device_id,wet_mass_g,dry_mass_g,method,source
+```
+
+Two exported rows, the second without a dry mass:
+
+```
+2026-01-01T00:00:00Z,demo-01,2.5,0.5,simulated_threshold,simulated
+2026-01-02T00:00:00Z,demo-01,2.5,,simulated_threshold,simulated
+```
+
+A null `dry_mass_g` is an empty field in CSV and `null` in JSON. `ReadingStore`
+reads and writes harvest events with `add_harvest()`, `add_harvests()`,
+`harvests()`, `count_harvests()`, `export_harvests_json()`,
+`export_harvests_csv()`, `import_harvests_json()`, and `import_harvests_csv()`.
+The exports default to published devices only, like the reading exports.
+
+`withdraw()` deletes a device's harvest records together with its readings and
+publish flag, and returns both deleted counts.

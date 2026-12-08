@@ -38,6 +38,25 @@ def make_payload(
     }
 
 
+def make_harvest(
+    *,
+    timestamp: str = "2026-01-01T00:00:00Z",
+    device_id: str = "demo-01",
+    wet_mass_g: float = 12.5,
+    dry_mass_g: float | None = None,
+    method: str = "simulated_threshold",
+    source: str = "simulated",
+) -> dict[str, object]:
+    return {
+        "timestamp": timestamp,
+        "device_id": device_id,
+        "wet_mass_g": wet_mass_g,
+        "dry_mass_g": dry_mass_g,
+        "method": method,
+        "source": source,
+    }
+
+
 def seed(client: TestClient) -> list[dict[str, object]]:
     payloads = [
         make_payload(timestamp="2026-01-01T00:00:00Z"),
@@ -419,3 +438,110 @@ def test_forecast_is_json_serializable_with_empty_database(client: TestClient) -
     assert response.status_code == 200
     payload = response.json()
     assert json.loads(json.dumps(payload)) == payload
+
+
+def test_post_single_harvest_and_get_round_trip(client: TestClient) -> None:
+    payload = make_harvest()
+    response = client.post("/harvests", json=payload)
+    assert response.status_code == 201
+    assert response.json() == {"inserted": 1}
+
+    assert client.get("/harvests").json() == []
+
+    listed = client.get("/harvests", params={"device_id": "demo-01"})
+    assert listed.status_code == 200
+    assert listed.json() == [payload]
+    assert listed.json()[0]["timestamp"].endswith("Z")
+    assert listed.json()[0]["dry_mass_g"] is None
+
+
+def test_post_harvest_batch_and_publication(client: TestClient, db_path: Path) -> None:
+    payloads = [
+        make_harvest(),
+        make_harvest(
+            timestamp="2026-01-02T00:00:00Z",
+            device_id="demo-02",
+            wet_mass_g=30.0,
+            dry_mass_g=3.5,
+            source="measured",
+        ),
+    ]
+    response = client.post("/harvests", json=payloads)
+    assert response.status_code == 201
+    assert response.json() == {"inserted": 2}
+    assert client.get("/harvests").json() == []
+
+    publish(db_path, "demo-02")
+    assert client.get("/harvests").json() == [payloads[1]]
+    private = client.get("/harvests", params={"device_id": "demo-01"})
+    assert private.json() == [payloads[0]]
+
+
+def test_harvest_without_dry_mass_round_trips_as_null(client: TestClient) -> None:
+    payload = make_harvest()
+    del payload["dry_mass_g"]
+    response = client.post("/harvests", json=payload)
+    assert response.status_code == 201
+    listed = client.get("/harvests", params={"device_id": "demo-01"}).json()
+    assert listed[0]["dry_mass_g"] is None
+
+
+def test_harvest_dry_mass_above_wet_is_rejected(client: TestClient) -> None:
+    payload = make_harvest(wet_mass_g=10.0, dry_mass_g=11.0)
+    assert client.post("/harvests", json=payload).status_code == 422
+    assert client.get("/harvests", params={"device_id": "demo-01"}).json() == []
+
+
+def test_harvest_missing_source_is_rejected(client: TestClient) -> None:
+    payload = make_harvest()
+    del payload["source"]
+    assert client.post("/harvests", json=payload).status_code == 422
+    assert client.get("/harvests", params={"device_id": "demo-01"}).json() == []
+
+
+def test_harvest_unknown_field_is_rejected(client: TestClient) -> None:
+    payload = make_harvest()
+    payload["calibration_id"] = "cal-od-1"
+    assert client.post("/harvests", json=payload).status_code == 422
+    assert client.get("/harvests", params={"device_id": "demo-01"}).json() == []
+
+
+def test_harvest_get_filters(client: TestClient) -> None:
+    payloads = [
+        make_harvest(timestamp=f"2026-02-0{day}T00:00:00Z") for day in (1, 2, 3)
+    ]
+    assert client.post("/harvests", json=payloads).status_code == 201
+    device = {"device_id": "demo-01"}
+
+    def timestamps(response) -> list[str]:
+        assert response.status_code == 200
+        return [item["timestamp"] for item in response.json()]
+
+    assert timestamps(
+        client.get(
+            "/harvests",
+            params={
+                **device,
+                "start": "2026-02-02T00:00:00Z",
+                "end": "2026-02-03T00:00:00Z",
+            },
+        )
+    ) == ["2026-02-02T00:00:00Z", "2026-02-03T00:00:00Z"]
+    assert timestamps(client.get("/harvests", params={**device, "limit": 2})) == [
+        "2026-02-01T00:00:00Z",
+        "2026-02-02T00:00:00Z",
+    ]
+    assert client.get("/harvests", params={**device, "limit": 0}).json() == []
+
+
+@pytest.mark.parametrize("name", ["start", "end"])
+def test_harvest_get_rejects_malformed_timestamp(
+    client: TestClient, name: str
+) -> None:
+    response = client.get("/harvests", params={name: "not-a-timestamp"})
+    assert response.status_code == 422
+
+
+def test_harvests_on_empty_store(client: TestClient) -> None:
+    assert client.get("/harvests").json() == []
+    assert client.get("/readings").json() == []

@@ -162,3 +162,17 @@ Each task lists "Done when" — all of it must be true before you tick it.
 - [x] **Task 21 — Dashboard polish.** On the OD chart, draw a dashed line at the configured linear-range limit and mark points above it; make every chart's x-axis span exactly the data range; use one number format everywhere (dot decimal, independent of browser locale); add a small favicon. Regenerate `docs/img/` images. Done when: tests pass and the regenerated screenshot shows all four fixes.
 
 - [x] **Task 22 — Safer withdraw + CI.** `withdraw` asks for confirmation unless `--yes` is given (tests use `--yes`); add Python 3.14 to the CI matrix. Update docs and NIGHT_LOG.md. Done when: tests and ruff pass.
+
+## Round 4 (data cooperative + harvest forecasting)
+
+- [x] **Task 23 — Harvest events.** Add a harvest record (timestamp, device_id, wet_mass_g, dry_mass_g optional, method, source simulated|measured) to the schema, JSON Schema, SQLite storage, CLI (`pbr harvest add/list`) and API (`POST/GET /harvests`). Simulator can emit harvests when biomass reaches a configurable threshold. Done when: round-trip and API tests pass.
+
+- [ ] **Task 24 — Sharing tiers and coarse area.** Replace the publish flag with a per-device sharing tier: private (default), cooperative, public; keep `publish`/`unpublish` working as aliases. Add an optional coarse `area_code` per device (free text such as a district code; never GPS) and a consent record (tier, timestamp, who changed it). Migrate existing databases. Done when: tests cover each tier, migration and the aliases.
+
+- [ ] **Task 25 — Area aggregates with a minimum group size.** `pbr aggregate --area X --period week|month` and `GET /aggregates` return total harvest per area and period from cooperative and public devices only, and refuse to return an area-period with fewer than K devices (default 5, configurable). Never return per-device rows from this path. Done when: tests prove small groups are suppressed and private devices are never counted.
+
+- [ ] **Task 26 — Seasonal harvest forecast baseline.** Simulate a multi-reactor area over 3 years with a seasonal light/temperature pattern (illustrative, labelled simulated). Implement two baselines using numpy only: seasonal-naive and a mechanistic forecast driven by monthly climate inputs. Add `pbr harvest-forecast --area X` and a backtest that reports error per baseline. Document in `docs/harvest-forecast.md` that real ML needs 2-3 years of measured data, and that these baselines are the benchmark it must beat. Done when: tests and backtest run; no claim of real-world accuracy.
+
+- [ ] **Task 27 — Governance docs.** Update `docs/data-governance.md` and `docs/panduan-id.md` with the three tiers, coarse area, minimum group size and consent record. Add `docs/data-cooperative-agreement-template.md`: a plain-language template (English + Bahasa Indonesia) of what members share, what they get back, how to leave and withdraw, marked "template, not legal advice". Done when: every command in the docs works.
+
+- [ ] **Task 28 — Round 4 report.** Append a "Round 4" section to MORNING_REPORT.md with changes, open decisions and failures. Done when: every claim matches the repo.

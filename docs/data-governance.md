@@ -12,15 +12,15 @@ anything. The file is a normal file: you can copy it, back it up, or move it lik
 other document.
 
 You can choose to send data elsewhere. For example, `python -m pbr simulate --post`
-sends readings to an API you name. That is a separate, explicit choice. It is not part of
-publishing.
+sends readings, and harvest events when you simulate them, to an API you name. That is a
+separate, explicit choice. It is not part of publishing.
 
 ## Private by default
 
 Every device is private when it first appears. Publishing is opt-in: you run one command
 to mark one device as published. "Published" is a local flag in the `devices` table of
 your SQLite file. It is not an upload and it is not a licence. It decides one thing:
-whether the public export views include that device's readings.
+whether the public export views include that device's readings and harvests.
 
 Publishing is not access control. The local API has no authentication, so anyone who can
 reach it can ask for a device by id, whether that device is published or not. Run the API
@@ -32,20 +32,24 @@ public internet.
 These public export views include published devices only:
 
 - `GET /readings` with no `device_id`
+- `GET /harvests` with no `device_id`
 - `GET /export.csv`
 - `ReadingStore.export_json(...)` with its default `published_only=True`
 - `ReadingStore.export_csv(...)` with its default `published_only=True`
+- `ReadingStore.export_harvests_json(...)` with its default `published_only=True`
+- `ReadingStore.export_harvests_csv(...)` with its default `published_only=True`
 
 These views stay local or owner views and show every device, published or not:
 
 - `GET /readings?device_id=X`
+- `GET /harvests?device_id=X`
 - `GET /devices`, with `"published": true` or `"published": false` for each device
 - the dashboard
 - `python -m pbr report`
 
-`ReadingStore.query()` also returns all devices unless you pass `published_only=True`.
-For a full local backup, pass `published_only=False` to `export_json` or `export_csv`,
-or copy the SQLite file.
+`ReadingStore.query()` also returns all devices unless you pass `published_only=True`;
+`ReadingStore.harvests()` follows the same default. For a full local backup, pass
+`published_only=False` to any export method, or copy the SQLite file.
 
 ## Commands
 
@@ -57,11 +61,16 @@ python -m pbr withdraw demo-01 --db pbr.db --yes
 python -m pbr simulate --device demo-01 --days 7 --db pbr.db --publish
 ```
 
+Harvest records are device data and follow the same rules: they stay private until the
+device is published, per-device harvest queries are owner views, and `withdraw` deletes
+them. Record and list them with `python -m pbr harvest add` and
+`python -m pbr harvest list`; details are in [harvests.md](harvests.md).
+
 `--db pbr.db` is the default for `publish`, `unpublish`, and `withdraw`; it is shown here
-so the file is clear. `simulate` stores readings only when you pass `--db`. To store a new
-simulation and publish it in one step, add `--publish`. The command then marks the device
-published and appends `; device published` to its output line. `--publish` needs `--db`:
-without it the command exits 1 with
+so the file is clear. `simulate` stores readings, and any simulated harvest events, only
+when you pass `--db`. To store a new simulation and publish it in one step, add
+`--publish`. The command then marks the device published and appends `; device published`
+to its output line. `--publish` needs `--db`: without it the command exits 1 with
 `error: --publish requires --db; publishing is a local database setting` and does not
 simulate.
 
@@ -80,7 +89,7 @@ device 'demo-01': unpublished; excluded from public exports
 `withdraw` asks for confirmation first:
 
 ```text
-device 'demo-01': delete all readings and the publish setting? This cannot be undone. [y/N]
+device 'demo-01': delete all readings, harvests, and the publish setting? This cannot be undone. [y/N]
 ```
 
 Answer `y` or `yes` to delete. Any other answer prints
@@ -92,11 +101,11 @@ shows the same `withdraw` with and without `--yes`.
 After confirmation, `withdraw` prints:
 
 ```text
-device 'demo-01': withdrew 676 readings and its publish setting
+device 'demo-01': withdrew 676 readings, 0 harvests, and its publish setting
 ```
 
-The withdraw count is the number of readings actually deleted, so it can differ. An
-unknown device deletes 0 readings and still exits 0.
+The counts are the numbers of readings and harvest records actually deleted, so they can
+differ. An unknown device deletes 0 readings and 0 harvests and still exits 0.
 
 These commands need an existing database. If the file is missing, they print
 `error: database pbr.db does not exist` (with the path you gave) to stderr, exit 1, and
@@ -104,9 +113,9 @@ do not create the file.
 
 ## Withdrawal is permanent
 
-`withdraw` is local and permanent. After you confirm, it deletes that device's readings
-and its publish flag in one transaction. It cannot be undone, and it does not touch
-other devices.
+`withdraw` is local and permanent. After you confirm, it deletes that device's readings,
+harvest records, and its publish flag in one transaction. It cannot be undone, and it does
+not touch other devices.
 
 Withdrawal cannot recall copies. Any CSV or JSON file you exported, any screenshot, or any
 data you sent to another person stays where it is. Keep a backup before withdrawing: a
@@ -125,9 +134,10 @@ The data licence is chosen by the owner. This repository suggests CC-BY-4.0 for 
 has not decided it. Only publish data you have the right to publish. Publishing a device
 does not grant a licence by itself.
 
-Simulated records stay labelled `source="simulated"` in every export. Publishing does not
-turn simulated data into measured data. No physical reactor has been built or tested, and
-every example and demo record is simulated. Keep the label when you share a file.
+Simulated readings and harvest records stay labelled `source="simulated"` in every export.
+Publishing does not turn simulated data into measured data. No physical reactor has been
+built or tested, and every example and demo record is simulated. Keep the label when you
+share a file.
 
 ## Worked example
 
@@ -160,7 +170,8 @@ export is empty, publishes the device, checks that readings appear, then withdra
    ```
 
 5. Withdraw the device. It asks for confirmation; `--yes` answers for this
-   non-interactive example. Its readings and publish flag are deleted locally.
+   non-interactive example. Its readings, harvest records, and publish flag are deleted
+   locally.
 
    ```bash
    python -m pbr withdraw demo-01 --db pbr.db --yes

@@ -561,6 +561,45 @@
 - Uncertain: the prompt does not preview the reading count, and a cancelled withdraw
   exits 0, so a script must not read exit 0 as "deleted". `--yes` is the scriptable path.
 
+### Task 23 — Harvest events
+
+- Added `HarvestRecord` and `HARVEST_FIELDS` to `pbr/schema.py`: timestamp (UTC),
+  device_id, wet_mass_g, optional dry_mass_g, method, source (`simulated` or
+  `measured`). Dry mass must not exceed wet mass. Published as
+  `docs/harvest-schema.json` (generated from the pydantic model) and described in
+  `docs/data-schema.md`.
+- `pbr/storage.py` gained a `harvests` table and `add_harvest(s)`, `count_harvests`,
+  `harvests()`, `export_harvests_json/csv`, `import_harvests_json/csv` with the same
+  published-only default as readings. `withdraw()` now deletes the device's harvests
+  too and returns `Withdrawal(readings, harvests)`; the CLI prints both counts.
+- Added `pbr/harvest.py`: `harvests_from_simulation()` emits one simulated harvest per
+  upward crossing of a biomass threshold, with dry mass = biomass × volume and wet mass =
+  dry mass / 0.2. The 0.2 dry fraction is an illustrative placeholder.
+- CLI: `pbr harvest add|list` and `simulate --harvest-threshold-g-per-l F --volume-l L`
+  (stores harvests with readings, or POSTs them to `URL/harvests`). Singular/plural output
+  is fixed to `1 harvest` / `N harvests`.
+- API: `POST /harvests` (single or array, 201, `{"inserted": N}`) and `GET /harvests`
+  with device/start/end/limit filters; unfiltered GET is published-only, per-device GET is
+  an owner view, mirroring `/readings`.
+- Docs: new `docs/harvests.md`; updated `docs/data-governance.md` (harvests follow the
+  same publish/withdraw rules) and `docs/panduan-id.md` (withdraw also deletes harvest
+  records).
+- Files changed: `pbr/schema.py`, `pbr/storage.py`, `pbr/harvest.py` (new), `pbr/api.py`,
+  `pbr/__main__.py`, `docs/harvest-schema.json` (new), `docs/harvests.md` (new),
+  `docs/data-schema.md`, `docs/data-governance.md`, `docs/panduan-id.md`,
+  `tests/test_schema.py`, `tests/test_storage.py`, `tests/test_harvest.py` (new),
+  `tests/test_api.py`, `tests/test_cli.py`, `TASKS.md`, `NIGHT_LOG.md`.
+- Checks after the last edit: `.venv/bin/python -m pytest -q` -> 407 passed, 1 warning;
+  `.venv/bin/python -m ruff check .` -> clean. Ran the documented commands in temp dirs:
+  1-day simulate -> 100 readings; harvest add/list outputs match `docs/harvests.md`;
+  dry > wet -> `error: dry_mass_g must not exceed wet_mass_g, got 20.0 > 10.0`, exit 1;
+  withdraw with one harvest -> `withdrew 100 readings, 1 harvest, and its publish setting`;
+  7-day threshold run -> 676 readings, `1 harvest`, `20.3365 g wet`, `4.0673 g dry`.
+- Uncertain: the harvest record has no `firmware_version` or `calibration_id`; the public
+  export has no HTTP endpoint for harvests (JSON/CSV export is the Python storage API);
+  and `harvest add` defaults to `source=simulated`, so a real measurement must pass
+  `--source measured`.
+
 ## Decisions for Sofyan
 
 - Task 6: `POST /readings` returns 201 with `{"inserted": N}` and validates the whole batch
@@ -635,3 +674,11 @@
 
 - Hardware design: CERN-OHL-S-2.0, chosen over CERN-OHL-P so that distributed modified
   designs stay open. Documentation and shared data: CC-BY-4.0. Code stays MIT.
+
+- Task 23: harvest events are deleted by `withdraw` together with readings, and the
+  withdraw line now says `withdrew N readings, M harvests, and its publish setting`. Any
+  script that parsed the old wording must be updated.
+- Task 23: harvest records do not carry `firmware_version` or `calibration_id`. Add them
+  before real deployments if you want parity with sensor readings; that is a schema change.
+- Task 23: simulator harvest masses use a fixed 0.2 dry fraction (wet = dry / 0.2). It is
+  an illustrative placeholder, not a measured value, and there is no CLI flag yet.

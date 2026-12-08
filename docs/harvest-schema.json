@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One harvest event in the open PBR data format.\n\n``timestamp`` is normalised to UTC. ``source`` is required, exactly as for\nreadings. ``dry_mass_g`` is optional, but when both masses are given the\ndry mass must not exceed the wet mass.",
+  "properties": {
+    "timestamp": {
+      "description": "Harvest time. Normalised to UTC; ISO 8601 when serialised.",
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "device_id": {
+      "description": "Identifier of the reactor the biomass came from.",
+      "minLength": 1,
+      "title": "Device Id",
+      "type": "string"
+    },
+    "wet_mass_g": {
+      "description": "Wet mass collected, in grams.",
+      "exclusiveMinimum": 0,
+      "title": "Wet Mass G",
+      "type": "number"
+    },
+    "dry_mass_g": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Dry mass, in grams, or null when it was not determined. Must not exceed wet_mass_g.",
+      "title": "Dry Mass G"
+    },
+    "method": {
+      "description": "How the harvest was taken, e.g. simulated_threshold.",
+      "minLength": 1,
+      "title": "Method",
+      "type": "string"
+    },
+    "source": {
+      "description": "Provenance: simulated (from pbr.model) or measured (from hardware). Required; there is no default.",
+      "enum": [
+        "simulated",
+        "measured"
+      ],
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "timestamp",
+    "device_id",
+    "wet_mass_g",
+    "method",
+    "source"
+  ],
+  "title": "PBR harvest",
+  "type": "object"
+}

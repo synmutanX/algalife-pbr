@@ -1,9 +1,10 @@
-"""SQLite storage for readings in the open PBR data format.
+"""SQLite storage for readings and harvest events in the open PBR data format.
 
-One table, one row per reading. Timestamps are stored as fixed-width canonical
-ISO 8601 UTC text, so string comparison is also chronological. JSON export is
-a list of schema-valid reading objects; CSV export has one header row and the
-fields in ``FIELDS`` order. Both exports can be imported back.
+Two data tables: one row per reading and one row per harvest. Timestamps are
+stored as fixed-width canonical ISO 8601 UTC text, so string comparison is also
+chronological. JSON export is a list of schema-valid objects; CSV export has one
+header row and the fields in ``FIELDS``/``HARVEST_FIELDS`` order. Both exports
+can be imported back.
 
 Devices are private until explicitly published. Exports default to the public
 view (published devices only); pass ``published_only=False`` for a full local
@@ -26,7 +27,13 @@ from typing import IO, TypeAlias
 
 from pydantic import ValidationError
 
-from .schema import ReadingRecord, as_utc, parse_timestamp
+from .schema import (
+    HARVEST_FIELDS,
+    HarvestRecord,
+    ReadingRecord,
+    as_utc,
+    parse_timestamp,
+)
 
 FIELDS: tuple[str, ...] = (
     "timestamp",
@@ -57,6 +64,17 @@ CREATE TABLE IF NOT EXISTS readings (
 CREATE INDEX IF NOT EXISTS readings_device_quantity_time
     ON readings (device_id, quantity, timestamp);
 CREATE INDEX IF NOT EXISTS readings_time ON readings (timestamp);
+CREATE TABLE IF NOT EXISTS harvests (
+    id INTEGER PRIMARY KEY,
+    timestamp TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    wet_mass_g REAL NOT NULL,
+    dry_mass_g REAL,
+    method TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('simulated', 'measured'))
+);
+CREATE INDEX IF NOT EXISTS harvests_device_time
+    ON harvests (device_id, timestamp);
 CREATE TABLE IF NOT EXISTS devices (
     device_id TEXT PRIMARY KEY,
     published INTEGER NOT NULL DEFAULT 0 CHECK (published IN (0, 1))
@@ -71,6 +89,14 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 _SELECT = f"SELECT {', '.join(FIELDS)} FROM readings"
+
+_HARVEST_INSERT = """
+INSERT INTO harvests
+    (timestamp, device_id, wet_mass_g, dry_mass_g, method, source)
+VALUES (?, ?, ?, ?, ?, ?)
+"""
+
+_HARVEST_SELECT = f"SELECT {', '.join(HARVEST_FIELDS)} FROM harvests"
 
 _DEVICES = """
 SELECT r.device_id,
@@ -125,6 +151,33 @@ def _csv_row(record: ReadingRecord) -> dict[str, object]:
     return row
 
 
+def _harvest_row(record: HarvestRecord) -> tuple[object, ...]:
+    data = record.model_dump(mode="json")
+    data["timestamp"] = _storage_timestamp(record.timestamp)
+    return tuple(data[name] for name in HARVEST_FIELDS)
+
+
+def _harvest_record(row: sqlite3.Row) -> HarvestRecord:
+    return HarvestRecord.model_validate({name: row[name] for name in HARVEST_FIELDS})
+
+
+def _harvest_csv_row(record: HarvestRecord) -> dict[str, object]:
+    row = record.model_dump(mode="json")
+    if row["dry_mass_g"] is None:
+        row["dry_mass_g"] = ""
+    return row
+
+
+def _limit_value(limit: int | None) -> int | None:
+    if limit is None:
+        return None
+    if not isinstance(limit, int):
+        raise TypeError(f"limit must be an integer, got {limit!r}")
+    if limit < 0:
+        raise ValueError(f"limit must be >= 0, got {limit!r}")
+    return limit
+
+
 def _device_key(device_id: str) -> str:
     if not isinstance(device_id, str) or not device_id.strip():
         raise ValueError("device_id must be a non-empty string")
@@ -143,8 +196,16 @@ class DeviceSummary:
     published: bool = False
 
 
+@dataclass(frozen=True)
+class Withdrawal:
+    """Counts deleted by ``ReadingStore.withdraw()``."""
+
+    readings: int
+    harvests: int
+
+
 class ReadingStore:
-    """A SQLite database of readings.
+    """A SQLite database of readings and harvest events.
 
     Use as a context manager, or call ``close()`` when finished. ``path``
     may be ``":memory:"`` for a temporary database.
@@ -207,15 +268,21 @@ class ReadingStore:
         ).fetchone()
         return bool(row[0]) if row is not None else False
 
-    def withdraw(self, device_id: str) -> int:
-        """Delete one device's readings and publish row; return readings deleted."""
+    def withdraw(self, device_id: str) -> Withdrawal:
+        """Delete one device's readings, harvests, and publish row.
+
+        Returns the number of readings and harvests deleted.
+        """
         key = _device_key(device_id)
         with self._connection:
-            deleted = self._connection.execute(
+            deleted_readings = self._connection.execute(
                 "DELETE FROM readings WHERE device_id = ?", (key,)
             ).rowcount
+            deleted_harvests = self._connection.execute(
+                "DELETE FROM harvests WHERE device_id = ?", (key,)
+            ).rowcount
             self._connection.execute("DELETE FROM devices WHERE device_id = ?", (key,))
-        return deleted
+        return Withdrawal(readings=deleted_readings, harvests=deleted_harvests)
 
     def query(
         self,
@@ -252,11 +319,7 @@ class ReadingStore:
         if end is not None:
             clauses.append("timestamp <= ?")
             params.append(_storage_timestamp(parse_timestamp(end)))
-        if limit is not None:
-            if not isinstance(limit, int):
-                raise TypeError(f"limit must be an integer, got {limit!r}")
-            if limit < 0:
-                raise ValueError(f"limit must be >= 0, got {limit!r}")
+        limit = _limit_value(limit)
 
         sql = _SELECT
         if clauses:
@@ -349,5 +412,138 @@ class ReadingStore:
                     raise ValueError(f"CSV line {line_number} is invalid: {exc}") from exc
         return self.insert_many(records)
 
+    def add_harvest(self, record: HarvestRecord) -> int:
+        """Insert one harvest event; return the number of rows inserted."""
+        return self.add_harvests([record])
 
-__all__ = ["FIELDS", "DeviceSummary", "ReadingStore"]
+    def add_harvests(self, records: Iterable[HarvestRecord]) -> int:
+        """Insert harvest events in one transaction; return the number inserted."""
+        rows = [_harvest_row(record) for record in records]
+        with self._connection:
+            self._connection.executemany(_HARVEST_INSERT, rows)
+        return len(rows)
+
+    def count_harvests(self) -> int:
+        """Return the total number of stored harvest events."""
+        row = self._connection.execute("SELECT COUNT(*) FROM harvests").fetchone()
+        return int(row[0])
+
+    def harvests(
+        self,
+        *,
+        device_id: str | None = None,
+        start: TimestampLike | None = None,
+        end: TimestampLike | None = None,
+        limit: int | None = None,
+        published_only: bool = False,
+    ) -> list[HarvestRecord]:
+        """Return harvest events ordered by timestamp, optionally filtered.
+
+        ``start`` and ``end`` are inclusive and may be datetimes or ISO 8601
+        strings in any timezone. ``limit`` caps the number of rows returned.
+        With ``published_only``, only harvests from published devices are
+        returned.
+        """
+        clauses: list[str] = []
+        params: list[object] = []
+        if published_only:
+            clauses.append(
+                "device_id IN (SELECT device_id FROM devices WHERE published = 1)"
+            )
+        if device_id is not None:
+            clauses.append("device_id = ?")
+            params.append(device_id)
+        if start is not None:
+            clauses.append("timestamp >= ?")
+            params.append(_storage_timestamp(parse_timestamp(start)))
+        if end is not None:
+            clauses.append("timestamp <= ?")
+            params.append(_storage_timestamp(parse_timestamp(end)))
+        limit = _limit_value(limit)
+
+        sql = _HARVEST_SELECT
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY timestamp, id"
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(limit)
+
+        rows = self._connection.execute(sql, params).fetchall()
+        return [_harvest_record(row) for row in rows]
+
+    def export_harvests_json(
+        self, destination: TextTarget, *, published_only: bool = True
+    ) -> int:
+        """Write harvest events as a JSON array; return the number written.
+
+        The default is the public export, which includes published devices
+        only. Pass ``published_only=False`` for a full local backup.
+        """
+        records = self.harvests(published_only=published_only)
+        payload = [record.model_dump(mode="json") for record in records]
+        with _text_writer(destination) as handle:
+            json.dump(payload, handle, indent=2, ensure_ascii=False)
+            handle.write("\n")
+        return len(records)
+
+    def export_harvests_csv(
+        self, destination: TextTarget, *, published_only: bool = True
+    ) -> int:
+        """Write harvest events as CSV; return the number written.
+
+        The default is the public export, which includes published devices
+        only. Pass ``published_only=False`` for a full local backup.
+        """
+        records = self.harvests(published_only=published_only)
+        with _text_writer(destination) as handle:
+            writer = csv.DictWriter(
+                handle, fieldnames=HARVEST_FIELDS, lineterminator="\n"
+            )
+            writer.writeheader()
+            for record in records:
+                writer.writerow(_harvest_csv_row(record))
+        return len(records)
+
+    def import_harvests_json(self, source: TextTarget) -> int:
+        """Read a JSON array of harvest events, insert them; return the count."""
+        with _text_reader(source) as handle:
+            payload = json.load(handle)
+        if not isinstance(payload, list):
+            raise TypeError("JSON import expects an array of harvest objects")
+
+        records: list[HarvestRecord] = []
+        for index, item in enumerate(payload):
+            if not isinstance(item, dict):
+                raise TypeError(f"JSON harvest {index} is not an object")
+            try:
+                records.append(HarvestRecord.model_validate(item))
+            except ValidationError as exc:
+                raise ValueError(f"JSON harvest {index} is invalid: {exc}") from exc
+        return self.add_harvests(records)
+
+    def import_harvests_csv(self, source: TextTarget) -> int:
+        """Read a CSV exported by this module, insert it; return the count."""
+        records: list[HarvestRecord] = []
+        with _text_reader(source) as handle:
+            reader = csv.DictReader(handle)
+            fieldnames = reader.fieldnames
+            if fieldnames is None:
+                raise ValueError("CSV import expects a header row")
+            missing = [name for name in HARVEST_FIELDS if name not in fieldnames]
+            if missing:
+                raise ValueError(f"CSV header is missing: {', '.join(missing)}")
+            for line_number, row in enumerate(reader, start=2):
+                payload: dict[str, object] = {
+                    name: row.get(name) for name in HARVEST_FIELDS
+                }
+                if not payload["dry_mass_g"]:
+                    payload["dry_mass_g"] = None
+                try:
+                    records.append(HarvestRecord.model_validate(payload))
+                except ValidationError as exc:
+                    raise ValueError(f"CSV line {line_number} is invalid: {exc}") from exc
+        return self.add_harvests(records)
+
+
+__all__ = ["FIELDS", "HARVEST_FIELDS", "DeviceSummary", "ReadingStore", "Withdrawal"]
