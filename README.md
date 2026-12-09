@@ -10,6 +10,21 @@ The data format is open and documented, so a household, a class, or a cooperativ
 own records and check them, including an estimate of how much CO2 the culture fixed. The design
 uses cheap, easy-to-find parts so that a reactor can be built and repaired locally.
 
+## Why
+
+Indonesia holds some of the world's richest microalgae biodiversity, yet only a few people
+know how to grow or use it, and researchers trained in microalgae cultivation struggle to find
+work in the field. I first worked with microalgae in the lab, culturing *Euglena* and
+*Navicula* for biomass [as a biology student at Universitas Gadjah Mada]. In 2023 I turned
+that interest into AlgaLife, a capstone project at Bangkit Academy (Google Indonesia), and
+later started Spiruchips, a small Spirulina-based snack business. Along the way I learned
+that the barrier is rarely interest: the equipment is expensive and closed, and growers have
+no simple way to measure their own results or to trust anyone else's numbers. AlgaLife PBR is
+my answer: a low-cost reactor that a household, a school or a cooperative can build, repair
+and own, with open data they can check for themselves. Microalgae can be harvested many times
+from the same small space and stacked vertically without opening new land, and a network of
+such reactors could also create work for the microalgae researchers Indonesia already has.
+
 ![Dashboard from a 7-day simulated run, with a red SIMULATED DATA banner](docs/img/dashboard.png)
 
 The screenshot above shows the dashboard after the quickstart run. Its data is simulated.
