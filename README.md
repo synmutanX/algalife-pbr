@@ -15,7 +15,7 @@ uses cheap, easy-to-find parts so that a reactor can be built and repaired local
 Indonesia holds some of the world's richest microalgae biodiversity, yet only a few people
 know how to grow or use it, and researchers trained in microalgae cultivation struggle to find
 work in the field. I first worked with microalgae in the lab, culturing *Euglena* and
-*Navicula* for biomass [as a biology student at Universitas Gadjah Mada]. In 2023 I turned
+*Navicula* for biomass as a biology student at Universitas Gadjah Mada. In 2023 I turned
 that interest into AlgaLife, a capstone project at Bangkit Academy (Google Indonesia), and
 later started Spiruchips, a small Spirulina-based snack business. Along the way I learned
 that the barrier is rarely interest: the equipment is expensive and closed, and growers have
